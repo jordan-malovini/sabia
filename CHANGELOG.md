@@ -46,5 +46,6 @@ Formato: uma seção por versão, da mais nova para a mais antiga.
 - Requisitos de segurança RF14 (saídas desligadas no boot), RF15 (watchdog) e RF16 (senha e autenticação na página web).
 
 ### Alterado
+- Botão do encoder passa do GPIO 21 para o GPIO 42 (mapa de pinos, `pinos.h` e Wokwi). O 21 fica livre.
 - O registro de chuva passa a ser descrito em "intervalos de 10 min" (antes "balde de 10 min").
 - Fica explícito que a ET0 usa só temperatura, e que umidade, pressão e luz são registradas para uso futuro.
