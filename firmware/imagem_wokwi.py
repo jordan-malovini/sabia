@@ -1,8 +1,10 @@
-# SABIÁ - imagem completa da memória flash para o simulador Wokwi.
+# SABIÁ - imagem completa da memória flash (bootloader + partições + programa).
 #
-# Roda depois de cada compilação do ambiente esp32s3 (extra_scripts no
-# platformio.ini). Junta num arquivo só o bootloader, a tabela de partições
-# e o programa, nos endereços certos: .pio/build/esp32s3/sabia-wokwi.bin.
+# Roda depois de cada compilação (extra_scripts no platformio.ini) e junta
+# tudo num arquivo só, nos endereços certos, para gravar a partir do 0x0:
+#   esp32s3        -> .pio/build/esp32s3/sabia-wokwi.bin (simulador Wokwi)
+#   esp32s3-n16r8  -> .pio/build/esp32s3-n16r8/sabia-n16r8-completo.bin
+#                     (placa real, gravável pelo navegador; ver README)
 #
 # Por quê: com só o firmware.bin, o Wokwi usa uma tabela de partições
 # própria, com 1,25 MB para o programa. O SABIÁ passou desse tamanho, e o ESP
@@ -13,7 +15,8 @@
 Import("env")  # noqa: F821 (fornecido pelo PlatformIO)
 
 programa = "$BUILD_DIR/${PROGNAME}.bin"
-imagem = "$BUILD_DIR/sabia-wokwi.bin"
+imagem = ("$BUILD_DIR/sabia-wokwi.bin" if env["PIOENV"] == "esp32s3"  # noqa: F821
+          else "$BUILD_DIR/sabia-n16r8-completo.bin")
 placa = env.BoardConfig()  # noqa: F821
 
 

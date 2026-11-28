@@ -62,6 +62,13 @@ O firmware usa o **PlatformIO** (extensão do VS Code). Abra a pasta `firmware/`
 | Rodar os testes no computador | `pio test -e native` |
 | Abrir o monitor serial | `pio device monitor` |
 
+**Gravar sem compilar (pelo navegador):** cada compilação no GitHub Actions gera `sabia-n16r8-completo.bin`, a imagem inteira da flash (bootloader, partições e programa).
+1. Na aba **Actions**, abra a última execução verde de **Firmware** e baixe o artefato `firmware-esp32s3-n16r8` (fica 14 dias). Descompacte.
+2. No Chrome ou no Edge, abra o gravador da Espressif: <https://espressif.github.io/esptool-js/>.
+3. Ligue a placa pela porta USB marcada **COM** (ou **UART**), clique em **Connect** e escolha a porta. Se não conectar, segure **BOOT**, aperte **RST** e solte o **BOOT**.
+4. Em **Flash Address** deixe `0x0`, escolha o `sabia-n16r8-completo.bin` e clique em **Program**.
+5. Ao terminar, aperte **RST**. Use o `firmware.bin` (no `0x10000`) só se a placa já tiver o SABIÁ gravado.
+
 **Simulação no Wokwi:** instale a extensão Wokwi no VS Code, compile com `pio run -e esp32s3` e rode **Wokwi: Start Simulator** (`Ctrl+Shift+P`). O circuito tem:
 - 9 LEDs no lugar dos relés (setores em verde, bomba em vermelho), que acendem com o pino em LOW;
 - a tela, que no simulador é um OLED SSD1306, porque o Wokwi não tem o ST7920. O firmware troca o driver sozinho;

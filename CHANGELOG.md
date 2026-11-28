@@ -45,6 +45,8 @@ Formato: uma seção por versão, da mais nova para a mais antiga.
 - Documentação dividida em README e `docs/` (requisitos, arquitetura, hardware e mapa de pinos).
 - Requisitos de segurança RF14 (saídas desligadas no boot), RF15 (watchdog) e RF16 (senha e autenticação na página web).
 
+- Imagem completa da flash para a placa real (`sabia-n16r8-completo.bin`) gerada no GitHub Actions, para gravar pelo navegador sem compilar. Passo a passo no README.
+
 ### Alterado
 - Botão do encoder passa do GPIO 21 para o GPIO 42 (mapa de pinos, `pinos.h` e Wokwi). O 21 fica livre.
 - O registro de chuva passa a ser descrito em "intervalos de 10 min" (antes "balde de 10 min").
