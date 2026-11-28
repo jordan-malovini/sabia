@@ -33,8 +33,9 @@ Se `/api/estado` não responder, a página entra em **modo demonstração** e si
     "wifi": true, "ip": "192.168.0.50", "modoAp": false,
     "cartaoSd": { "ok": true, "naFlash": false, "usoPct": 12 },
     "drive": { "ativo": true, "ultimoEnvio": "2026-11-06", "erro": null },
-    "rtc": true, "ligadoHa": 273600
+    "rtc": true, "sensorClima": "BMP280", "ligadoHa": 273600
   },
+  // sensorClima: "BME280", "BMP280" (sem umidade) ou null sem sensor
   "sessao": { "logado": false, "senhaPadrao": false },
   "atual": {
     "setor": 4, "fase": "regando", "restanteS": 720, "duracaoS": 2400,

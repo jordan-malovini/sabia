@@ -85,6 +85,6 @@ jobs:
           name: firmware-${{ matrix.env }}
           path: |
             firmware/.pio/build/${{ matrix.env }}/firmware.bin
-            firmware/.pio/build/${{ matrix.env }}/sabia-wokwi.bin
+            firmware/.pio/build/${{ matrix.env }}/sabia-*.bin
           if-no-files-found: error
           retention-days: 14

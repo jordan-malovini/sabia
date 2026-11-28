@@ -24,7 +24,7 @@ constexpr uint8_t PINO_SCL = 9;
 constexpr uint8_t PINO_PLUVIOMETRO = 14;
 constexpr uint8_t PINO_ENCODER_A = 1;
 constexpr uint8_t PINO_ENCODER_B = 2;
-constexpr uint8_t PINO_ENCODER_BOTAO = 21;
+constexpr uint8_t PINO_ENCODER_BOTAO = 42;
 
 // Cartão SD (SPI separado)
 constexpr uint8_t PINO_SD_CS = 38;

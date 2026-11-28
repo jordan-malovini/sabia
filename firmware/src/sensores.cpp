@@ -1,12 +1,18 @@
 // SABIÁ - sensores de clima no barramento I2C.
 //
-// BME280 (temperatura, umidade, pressão) pela biblioteca da Adafruit e
-// VEML7700 (luz) direto pelo Wire, que são só dois registradores.
+// BME280 (temperatura, umidade, pressão) ou BMP280 (temperatura e pressão,
+// sem umidade), pelas bibliotecas da Adafruit, e VEML7700 (luz) direto pelo
+// Wire, que são só dois registradores.
+//
+// Módulos como o HW-611 vêm com um ou outro chip, no endereço 0x76 ou 0x77
+// (pino SDO). O firmware lê o ID do chip (registrador 0xD0) nos dois
+// endereços e usa a biblioteca certa: 0x60 é BME280, 0x58 é BMP280.
 // Sem sensor, a leitura fica vazia (NAN) e o resto do firmware segue normal;
 // a presença é conferida de novo a cada minuto, para aceitar um sensor
 // ligado depois.
 
 #include <Adafruit_BME280.h>
+#include <Adafruit_BMP280.h>
 #include <Arduino.h>
 #include <Wire.h>
 
@@ -14,22 +20,51 @@
 
 namespace sabia {
 
-constexpr uint8_t ENDERECO_BME280 = 0x76;
+constexpr uint8_t ENDERECOS_CLIMA[] = {0x76, 0x77};
+constexpr uint8_t ID_BME280 = 0x60;
+constexpr uint8_t ID_BMP280 = 0x58;
 constexpr uint8_t ENDERECO_VEML7700 = 0x10;
 constexpr uint32_t INTERVALO_LEITURA_MS = 10000;
 constexpr uint32_t INTERVALO_PROCURA_MS = 60000;
 
+enum class ChipClima : uint8_t { Nenhum, Bme280, Bmp280 };
+
 static Adafruit_BME280 bme;
-static bool temBme = false, temVeml = false;
+static Adafruit_BMP280 bmp(&Wire);
+static ChipClima chip = ChipClima::Nenhum;
+static uint8_t enderecoClima = 0;
+static bool temBme = false, temVeml = false;  // temBme: há sensor de clima (BME ou BMP)
 static Leitura ultima;
 static uint32_t ultimaLeituraMs = 0, ultimaProcuraMs = 0;
 
+static int lerIdChip(uint8_t endereco) {
+  Wire.beginTransmission(endereco);
+  Wire.write(0xD0);
+  if (Wire.endTransmission(false) != 0) return -1;
+  if (Wire.requestFrom(endereco, static_cast<uint8_t>(1)) != 1) return -1;
+  return Wire.read();
+}
+
 static bool iniciarBme() {
-  if (!bme.begin(ENDERECO_BME280, &Wire)) return false;
-  // Modo de estação: uma medida por vez, sem filtro, para o sensor não se aquecer.
-  bme.setSampling(Adafruit_BME280::MODE_FORCED, Adafruit_BME280::SAMPLING_X1, Adafruit_BME280::SAMPLING_X1,
-                  Adafruit_BME280::SAMPLING_X1, Adafruit_BME280::FILTER_OFF);
-  return true;
+  chip = ChipClima::Nenhum;
+  for (uint8_t endereco : ENDERECOS_CLIMA) {
+    int id = lerIdChip(endereco);
+    // Modo de estação: uma medida por vez, sem filtro, para o sensor não se aquecer.
+    if (id == ID_BME280 && bme.begin(endereco, &Wire)) {
+      bme.setSampling(Adafruit_BME280::MODE_FORCED, Adafruit_BME280::SAMPLING_X1, Adafruit_BME280::SAMPLING_X1,
+                      Adafruit_BME280::SAMPLING_X1, Adafruit_BME280::FILTER_OFF);
+      chip = ChipClima::Bme280;
+    } else if (id == ID_BMP280 && bmp.begin(endereco, ID_BMP280)) {
+      bmp.setSampling(Adafruit_BMP280::MODE_FORCED, Adafruit_BMP280::SAMPLING_X1, Adafruit_BMP280::SAMPLING_X1,
+                      Adafruit_BMP280::FILTER_OFF, Adafruit_BMP280::STANDBY_MS_1);
+      chip = ChipClima::Bmp280;
+    }
+    if (chip != ChipClima::Nenhum) {
+      enderecoClima = endereco;
+      return true;
+    }
+  }
+  return false;
 }
 
 static bool iniciarVeml() {
@@ -59,7 +94,9 @@ static void procurar() {
 
 void sensoresIniciar() {
   procurar();
-  Serial.printf("Sensores: BME280 %s, VEML7700 %s\r\n", temBme ? "ok" : "nao encontrado", temVeml ? "ok" : "nao encontrado");
+  if (temBme) Serial.printf("Sensores: %s em 0x%02X", sensoresNomeClima(), enderecoClima);
+  else Serial.print("Sensores: BME280/BMP280 nao encontrado");
+  Serial.printf(", VEML7700 %s\r\n", temVeml ? "ok" : "nao encontrado");
 }
 
 bool sensoresTick(uint32_t agoraMs) {
@@ -68,8 +105,17 @@ bool sensoresTick(uint32_t agoraMs) {
   ultimaLeituraMs = agoraMs == 0 ? 1 : agoraMs;
 
   Leitura l;
-  if (temBme && bme.takeForcedMeasurement()) {
-    float t = bme.readTemperature(), u = bme.readHumidity(), p = bme.readPressure();
+  bool mediu = false;
+  float t = NAN, u = NAN, p = NAN;
+  if (temBme && chip == ChipClima::Bme280 && bme.takeForcedMeasurement()) {
+    t = bme.readTemperature(); u = bme.readHumidity(); p = bme.readPressure();
+    mediu = true;
+  } else if (temBme && chip == ChipClima::Bmp280 && bmp.takeForcedMeasurement()) {
+    t = bmp.readTemperature(); p = bmp.readPressure();  // o BMP280 não mede umidade
+    mediu = true;
+  }
+  if (temBme && !mediu) temBme = false;  // não respondeu: procura de novo depois
+  if (mediu) {
     // Fora da faixa do sensor é falha de leitura, não clima.
     if (!isnan(t) && t > -40 && t < 85) l.tempC = t + ajustes.ajusteTempC;
     if (!isnan(u) && u >= 0 && u <= 100) l.umidadePct = u;
@@ -85,5 +131,10 @@ bool sensoresTick(uint32_t agoraMs) {
 }
 
 const Leitura& sensoresLeitura() { return ultima; }
+
+const char* sensoresNomeClima() {
+  if (!temBme) return nullptr;
+  return chip == ChipClima::Bme280 ? "BME280" : chip == ChipClima::Bmp280 ? "BMP280" : nullptr;
+}
 
 }  // namespace sabia

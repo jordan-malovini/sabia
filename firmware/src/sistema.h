@@ -50,6 +50,7 @@ void configAplicar(JsonVariantConst cfg); // passa a valer para o controlador
 void sensoresIniciar();
 bool sensoresTick(uint32_t agoraMs);     // true quando fez uma leitura nova
 const Leitura& sensoresLeitura();        // última leitura; NAN no que não há
+const char* sensoresNomeClima();         // "BME280", "BMP280" ou nullptr sem sensor
 
 // Registro e histórico (registro.cpp).
 void registroIniciar();
