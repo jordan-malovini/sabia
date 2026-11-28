@@ -9,7 +9,7 @@ Válido para módulos com PSRAM octal (série R8, como o N16R8).
 | Display ST7920 (CS, MOSI, SCK) | 10, 11, 12 | Modo serial, com o pino PSB ao GND |
 | I2C (SDA, SCL) | 8, 9 | RTC, BME280 e VEML7700 |
 | Pluviômetro (reed) | 14 | Interrupção, com pull-up e filtro |
-| Encoder (A, B, botão) | 1, 2, 21 | Capacitor de 100 nF em cada pino |
+| Encoder (A, B, botão) | 1, 2, 49 | Capacitor de 100 nF em cada pino |
 | Cartão SD (CS, SCK, MISO, MOSI) | 38, 39, 40, 41 | Barramento SPI separado do display |
 | Livres | 13, 42 | Reservados para anemômetro e sensor de fluxo |
 
