@@ -769,13 +769,32 @@ static void tratarTestePinos() {
     {PINO_SDA, "I2C SDA"}, {PINO_SCL, "I2C SCL"},
     {PINO_LCD_CS, "display RS"}, {PINO_LCD_MOSI, "display R/W"}, {PINO_LCD_SCK, "display E"},
     {PINO_ENCODER_A, "encoder A"}, {PINO_ENCODER_B, "encoder B"}, {PINO_ENCODER_BOTAO, "encoder botao"},
-    {PINO_PLUVIOMETRO, "pluviometro"},
+    {PINO_PLUVIOMETRO, "pluviometro"}, {21, "GPIO 21"}, {13, "GPIO 13"},
   };
+  // ?baixo=N: o pino N vira saída em 0 V por 30 s, para medir com o multímetro
+  // na outra ponta do fio (no módulo). Se lá não der 0 V, o caminho está aberto.
+  if (servidor.hasArg("baixo")) {
+    int n = servidor.arg("baixo").toInt();
+    bool permitido = false;
+    for (const Item& i : itens) permitido |= (i.pino == n);
+    if (!permitido) { servidor.send(400, "text/plain; charset=utf-8", "Pino fora da lista"); return; }
+    pinMode(n, OUTPUT);
+    digitalWrite(n, LOW);
+    servidor.send(200, "text/html; charset=utf-8",
+                  "<!DOCTYPE html><meta charset='utf-8'><meta name='viewport' content='width=device-width'>"
+                  "<body style='font-family:system-ui;margin:16px'><h2>GPIO " + String(n) + " em 0 V por 30 s</h2>"
+                  "<p>Meça agora com o multímetro, entre o GND e a ponta do fio no módulo. Deve dar perto de 0 V."
+                  "</p><p><a href='/teste-pinos'>Voltar</a></p></body>");
+    delay(30000);  // a tarefa da web fica parada; o controle segue no outro núcleo
+    pinMode(n, INPUT_PULLUP);
+    return;
+  }
   String html = F("<!DOCTYPE html><html><head><meta charset='utf-8'>"
                   "<meta name='viewport' content='width=device-width'><meta http-equiv='refresh' content='1'>"
                   "<title>SABIA - teste de pinos</title><style>body{font-family:system-ui;margin:16px}"
                   "td{padding:6px 10px;border-bottom:1px solid #ccc}.g{background:#c8f7c5;font-weight:bold}</style>"
-                  "</head><body><h2>Teste de pinos</h2><p>Encoste um fio do pino no GND: a linha fica verde.<br>"
+                  "</head><body><h2>Teste de pinos</h2><p>Para pôr um pino em 0 V por 30 s e medir na ponta do fio: "
+                  "<code>/teste-pinos?baixo=9</code> (troque o 9 pelo pino).</p><p>Encoste um fio do pino no GND: a linha fica verde.<br>"
                   "Atualiza sozinha a cada 1 s. <b>Reinicie o ESP depois do teste.</b></p><table>"
                   "<tr><td>GPIO</td><td>Uso</td><td>Estado</td></tr>");
   for (const Item& i : itens) {
