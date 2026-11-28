@@ -366,6 +366,9 @@ void test_historico_de_hoje() {
   HoraClima h;
   h.tempMaxC = 30.26f;
   h.tempMinC = 28;
+  h.umidadePct = 63;
+  h.pressaoHpa = 1011.4f;
+  h.lux = 45000;
   hoje.clima(14 * 60, h);
   hoje.chuva(13 * 60 + 10, 2.2f);
   hoje.rega(6 * 60, 1, 2100);
@@ -380,6 +383,11 @@ void test_historico_de_hoje() {
   TEST_ASSERT_TRUE(doc["tempMaxC"][14].as<float>() > 30.29f && doc["tempMaxC"][14].as<float>() < 30.31f);
   TEST_ASSERT_TRUE(doc["tempMaxC"][3].isNull());  // hora sem leitura
   TEST_ASSERT_TRUE(doc["tempMinC"].isNull());
+  TEST_ASSERT_EQUAL(24, doc["umidadePct"].size());
+  TEST_ASSERT_EQUAL(63, doc["umidadePct"][14].as<int>());
+  TEST_ASSERT_TRUE(doc["pressaoHpa"][14].as<float>() > 1011.3f && doc["pressaoHpa"][14].as<float>() < 1011.5f);
+  TEST_ASSERT_EQUAL(45000, doc["lux"][14].as<int>());
+  TEST_ASSERT_TRUE(doc["lux"][3].isNull());
   TEST_ASSERT_EQUAL(1, doc["regas"].size());       // só os setores que regaram
   TEST_ASSERT_EQUAL_STRING("Horta", doc["regas"][0]["nome"].as<const char*>());
   TEST_ASSERT_EQUAL(35, doc["regas"][0]["minutos"].as<int>());
@@ -400,6 +408,9 @@ void test_historico_de_varios_dias() {
   resumos[0].tempMaxC = 29.5f;
   resumos[0].tempMinC = 20.2f;
   resumos[0].et0Mm = 3.0f;
+  resumos[0].umidadePct = 71;
+  resumos[0].pressaoHpa = 1009.5f;
+  resumos[0].luxMax = 88000;
   resumos[0].vezes[1] = 2;
   resumos[0].minutos[1] = 50;
   resumos[1].dia = hoje.dia() - 20;  // fora dos 7 dias
@@ -416,6 +427,9 @@ void test_historico_de_varios_dias() {
   TEST_ASSERT_EQUAL(0, doc["chuvaMm"][0].as<int>());   // dia sem registro
   TEST_ASSERT_TRUE(doc["tempMaxC"][0].isNull());
   TEST_ASSERT_TRUE(doc["et0Mm"][6].as<float>() > 4.0f);
+  TEST_ASSERT_EQUAL(71, doc["umidadePct"][5].as<int>());
+  TEST_ASSERT_EQUAL(88000, doc["lux"][5].as<int>());
+  TEST_ASSERT_TRUE(doc["pressaoHpa"][0].isNull());   // dia sem registro
   TEST_ASSERT_EQUAL(1, doc["regas"].size());
   TEST_ASSERT_EQUAL(2, doc["regas"][0]["setor"].as<int>());
   TEST_ASSERT_EQUAL(3, doc["regas"][0]["vezes"].as<int>());     // 2 de ontem + 1 de hoje

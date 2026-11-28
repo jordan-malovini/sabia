@@ -156,12 +156,15 @@ Regras:
   "tempMaxC": [31.0, 29.5, 30.1],
   "tempMinC": [21.0, 20.2, 21.4],
   "et0Mm": [4.1, 3.0, 3.8],
+  "umidadePct": [64, 71, 58],
+  "pressaoHpa": [1011.2, 1009.5, 1012.0],
+  "lux": [88000, 54000, 91000],
   "regas": [ { "setor": 1, "nome": "Setor 1", "vezes": 6, "minutos": 210 } ],
   "eventos": [ ["sáb 14:20", "Setor 4 iniciou (programa A, 40 min)"] ]
 }
 ```
 
-Em `hoje`, os rótulos são as 24 horas, `tempMaxC` traz a temperatura de cada hora, e `tempMinC` e `et0Mm` vêm `null`.
+Em `hoje`, os rótulos são as 24 horas, `tempMaxC`, `umidadePct`, `pressaoHpa` e `lux` trazem o valor de cada hora, e `tempMinC` e `et0Mm` vêm `null`. Nos períodos de dias, `umidadePct` e `pressaoHpa` são as médias do dia e `lux` é a luz máxima do dia.
 
 Nos períodos de 7 e 30 dias, os rótulos são o dia da semana ou o dia do mês, e um dia sem leitura vem `null` em `tempMaxC`, `tempMinC` e `et0Mm`. `regas` só traz os setores que regaram. `eventos` traz os mais recentes de hoje, como `["14:20", "Setor 4 regou 40 min"]`.
 

@@ -675,7 +675,7 @@ static bool montarHistorico(JsonDocument& doc) {
 static void tratarHistorico() {
   JsonDocument doc;
   if (!montarHistorico(doc)) {
-    responderJson("{\"rotulos\":[],\"chuvaMm\":[],\"tempMaxC\":[],\"tempMinC\":[],\"et0Mm\":[],\"regas\":[],\"eventos\":[]}");
+    responderJson("{\"rotulos\":[],\"chuvaMm\":[],\"tempMaxC\":[],\"tempMinC\":[],\"et0Mm\":[],\"umidadePct\":[],\"pressaoHpa\":[],\"lux\":[],\"regas\":[],\"eventos\":[]}");
     return;
   }
   String corpo;
