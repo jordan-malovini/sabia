@@ -48,6 +48,7 @@ void configAplicar(JsonVariantConst cfg); // passa a valer para o controlador
 
 // Sensores de clima (sensores.cpp).
 void sensoresIniciar();
+void sensoresVarrerI2c();               // lista no serial quem responde no I2C
 bool sensoresTick(uint32_t agoraMs);     // true quando fez uma leitura nova
 const Leitura& sensoresLeitura();        // última leitura; NAN no que não há
 const char* sensoresNomeClima();         // "BME280", "BMP280" ou nullptr sem sensor

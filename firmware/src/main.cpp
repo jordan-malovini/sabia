@@ -380,6 +380,11 @@ static void tratarComando(const String& linha) {
     else { retomada.cancelar(); Serial.print("Retomada cancelada\r\n> "); }
     return;
   }
+  if (linha == "i2c") {
+    sensoresVarrerI2c();
+    Serial.print("> ");
+    return;
+  }
   if (linha == "reiniciar") {
     Serial.print("Reiniciando...\r\n");
     Serial.flush();

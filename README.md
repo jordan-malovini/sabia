@@ -83,7 +83,7 @@ O BME280 e o VEML7700 não existem no Wokwi e ficam para a bancada.
 
 **No monitor serial:** `l` pergunta o setor e depois o tempo; `l N S` liga o setor N por S segundos de uma vez; `c S` faz o ciclo; `p` pula; `x N` para o setor N; `s` para tudo; `?` mostra o estado.
 
-**Agenda (programas A, B e C):** `a` mostra a agenda. Exemplos: `g A on`, `g A h 1 06:00` (horário 1 de 4), `g A d 0101010` (dias, de domingo a sábado; ou `impar`, `par`, `int 3`), `g A t 3 25` (setor 3 por 25 min; `*` vale para todos), `g A % 80` (ajuste), `g A run` (inicia agora), `chuva 3` (não rega por 3 dias) e `hora 2026-11-12 19:55` (acerta o relógio). O programa A já vem preenchido (06:00, todos os dias, 25 min por setor), mas desligado.
+**Agenda (programas A, B e C):** `a` mostra a agenda. Exemplos: `g A on`, `g A h 1 06:00` (horário 1 de 4), `g A d 0101010` (dias, de domingo a sábado; ou `impar`, `par`, `int 3`), `g A t 3 25` (setor 3 por 25 min; `*` vale para todos), `g A % 80` (ajuste), `g A run` (inicia agora), `chuva 3` (não rega por 3 dias) e `hora 2026-11-12 19:55` (acerta o relógio) e `i2c` (lista os módulos que respondem no I2C, o mesmo que aparece no boot). O programa A já vem preenchido (06:00, todos os dias, 25 min por setor), mas desligado.
 
 **Queda de energia:** se a energia cair no meio da rega, ao voltar o SABIÁ espera 10 min (30 s no simulador) e retoma de onde parou. Na tela, clique retoma na hora e clique longo cancela; no serial, `retomar` e `cancelar`. Para testar, ligue um setor, espere um pouco e digite `reiniciar`.
 
