@@ -7,13 +7,15 @@ Válido para módulos com PSRAM octal (série R8, como o N16R8).
 | Relés dos setores 1 a 8 | 4, 5, 6, 7, 15, 16, 17, 18 | A placa costuma ser ativa em nível baixo: escrever HIGH antes do `pinMode(OUTPUT)` |
 | Relé da bomba | 47 | Relé 9 da placa |
 | Display ST7920 (CS, MOSI, SCK) | 10, 11, 12 | Modo serial, com o pino PSB ao GND |
-| I2C (SDA, SCL) | 8, 9 | RTC, BME280/BMP280 e VEML7700 |
+| I2C (SDA, SCL) | 21, 9 | RTC, BME280/BMP280 e VEML7700 |
 | Pluviômetro (reed) | 14 | Interrupção, com pull-up e filtro |
 | Encoder (A, B, botão) | 1, 2, 42 | Capacitor de 100 nF em cada pino |
 | Cartão SD (CS, SCK, MISO, MOSI) | 38, 39, 40, 41 | Barramento SPI separado do display |
-| Livres | 13, 21 | Reservados para anemômetro e sensor de fluxo |
+| Livres | 13 | Reservados para anemômetro e sensor de fluxo |
 
 ## Pinos evitados
+
+> GPIO 8: na placa da Rev A ele não lê o pino (achado no teste de pinos, com fio e solda bons). O SDA foi para o GPIO 21.
 
 | GPIO | Motivo |
 | --- | --- |

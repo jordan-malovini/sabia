@@ -52,6 +52,7 @@ Formato: uma seção por versão, da mais nova para a mais antiga.
 - Página `/teste-pinos` para testar os pinos de sinal encostando um fio no GND, e varredura do I2C no boot (comando `i2c`).
 
 ### Alterado
+- SDA do I2C passa do GPIO 8 para o GPIO 21: na placa real o GPIO 8 não lê (teste de pinos). Mapa de pinos, `pinos.h` e Wokwi.
 - Botão do encoder passa do GPIO 21 para o GPIO 42 (mapa de pinos, `pinos.h` e Wokwi). O 21 fica livre.
 - O registro de chuva passa a ser descrito em "intervalos de 10 min" (antes "balde de 10 min").
 - Fica explícito que a ET0 usa só temperatura, e que umidade, pressão e luz são registradas para uso futuro.

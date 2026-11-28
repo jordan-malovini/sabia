@@ -16,6 +16,7 @@
 #include <Arduino.h>
 #include <Wire.h>
 
+#include "pinos.h"
 #include "sistema.h"
 
 namespace sabia {
@@ -95,7 +96,7 @@ static void procurar() {
 void sensoresVarrerI2c() {
   // Lista quem responde no barramento e o ID do chip em 0x76/0x77, para
   // diagnosticar ligações (RTC 0x68 e 0x57, BME/BMP 0x76 ou 0x77, VEML 0x10).
-  Serial.print("I2C (SDA 8, SCL 9):");
+  Serial.printf("I2C (SDA %u, SCL %u):", PINO_SDA, PINO_SCL);
   int achados = 0;
   for (uint8_t endereco = 1; endereco < 127; endereco++) {
     Wire.beginTransmission(endereco);
