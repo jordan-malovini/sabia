@@ -1,6 +1,7 @@
 #include "interface.h"
 
 #include <Arduino.h>
+#include <SPI.h>
 #include <U8g2lib.h>
 #include <Wire.h>
 
@@ -13,8 +14,11 @@ namespace sabia {
 // Wokwi: OLED SSD1306 de 128x64 no barramento I2C
 static U8G2_SSD1306_128X64_NONAME_F_HW_I2C tela(U8G2_R0, U8X8_PIN_NONE);
 #else
-// Placa real: LCD ST7920 de 128x64 em modo serial (PSB no GND)
-static U8G2_ST7920_128X64_F_SW_SPI tela(U8G2_R0, PINO_LCD_SCK, PINO_LCD_MOSI, PINO_LCD_CS, U8X8_PIN_NONE);
+// Placa real: LCD ST7920 de 128x64 em modo serial (PSB no GND).
+// SPI por hardware com clock baixo: o ST7920 não acompanha o SPI por software
+// do ESP32-S3, que passa do limite dele (~1 MHz) e deixa a tela em branco.
+static U8G2_ST7920_128X64_F_HW_SPI tela(U8G2_R0, PINO_LCD_CS, U8X8_PIN_NONE);
+constexpr uint32_t CLOCK_TELA_HZ = 500000;
 #endif
 
 const uint32_t DURACOES_S[] = {10, 30, 60, 120, 300, 600, 900, 1200, 1800, 2700, 3600};
@@ -400,8 +404,20 @@ void interfaceIniciar() {
   pinMode(PINO_ENCODER_B, INPUT_PULLUP);
   pinMode(PINO_ENCODER_BOTAO, INPUT_PULLUP);
   attachInterrupt(digitalPinToInterrupt(PINO_ENCODER_A), isrEncoder, FALLING);
+#ifndef SABIA_SIMULADOR
+  SPI.begin(PINO_LCD_SCK, -1, PINO_LCD_MOSI, -1);  // barramento só do display (o cartão usa o HSPI)
+  tela.setBusClock(CLOCK_TELA_HZ);
+#endif
   tela.begin();
   tela.enableUTF8Print();
+#ifndef SABIA_SIMULADOR
+  // Teste de tela no boot: 1,5 s toda preta. Se nem isso aparece, o problema é
+  // ligação, alimentação ou contraste, e não o desenho.
+  tela.clearBuffer();
+  tela.drawBox(0, 0, 128, 64);
+  tela.sendBuffer();
+  delay(1500);
+#endif
   inicioMs = millis();
 }
 
