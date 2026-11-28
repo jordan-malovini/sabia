@@ -92,7 +92,27 @@ static void procurar() {
   if (!temVeml) temVeml = iniciarVeml();
 }
 
+void sensoresVarrerI2c() {
+  // Lista quem responde no barramento e o ID do chip em 0x76/0x77, para
+  // diagnosticar ligações (RTC 0x68 e 0x57, BME/BMP 0x76 ou 0x77, VEML 0x10).
+  Serial.print("I2C (SDA 8, SCL 9):");
+  int achados = 0;
+  for (uint8_t endereco = 1; endereco < 127; endereco++) {
+    Wire.beginTransmission(endereco);
+    if (Wire.endTransmission() == 0) {
+      Serial.printf(" 0x%02X", endereco);
+      achados++;
+    }
+  }
+  Serial.print(achados ? "\r\n" : " nada respondeu (confira VCC, GND, SDA e SCL)\r\n");
+  for (uint8_t endereco : ENDERECOS_CLIMA) {
+    int id = lerIdChip(endereco);
+    if (id >= 0) Serial.printf("  ID do chip em 0x%02X: 0x%02X (0x60 = BME280, 0x58 = BMP280)\r\n", endereco, id);
+  }
+}
+
 void sensoresIniciar() {
+  sensoresVarrerI2c();
   procurar();
   if (temBme) Serial.printf("Sensores: %s em 0x%02X", sensoresNomeClima(), enderecoClima);
   else Serial.print("Sensores: BME280/BMP280 nao encontrado");
