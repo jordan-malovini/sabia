@@ -52,6 +52,8 @@
 
 namespace sabia {
 
+static void tratarTestePinos();  // teste de pinos, no fim do arquivo
+
 static const char* const TIPO_JSON = "application/json";
 static const char* const TIPO_TEXTO = "text/plain; charset=utf-8";
 
@@ -740,6 +742,7 @@ static void tarefaWeb(void*) {
   servidor.on("/api/config", HTTP_PUT, tratarGravarConfig);
   servidor.on("/api/historico", HTTP_GET, tratarHistorico);
   servidor.on("/api/csv", HTTP_GET, tratarCsv);
+  servidor.on("/teste-pinos", HTTP_GET, tratarTestePinos);
   servidor.onNotFound([]() { responderErro(404, "Endereço não encontrado"); });
   servidor.begin();
 
@@ -750,6 +753,42 @@ static void tarefaWeb(void*) {
     driveTick();
     delay(2);
   }
+}
+
+
+// ---------------------------------------------------------------------------
+// Teste de pinos (/teste-pinos): como o teste do pluviômetro, mas para os
+// pinos de sinal. Cada pino vira entrada com pull-up e a página mostra se ele
+// está solto (1) ou encostado no GND (0). Encoste um fio do pino no GND e veja
+// mudar. Mexe nos pinos do I2C e do display: reinicie o ESP depois do teste.
+// Os pinos dos relés e da bomba nunca entram aqui.
+// ---------------------------------------------------------------------------
+static void tratarTestePinos() {
+  struct Item { uint8_t pino; const char* uso; };
+  static const Item itens[] = {
+    {PINO_SDA, "I2C SDA"}, {PINO_SCL, "I2C SCL"},
+    {PINO_LCD_CS, "display RS"}, {PINO_LCD_MOSI, "display R/W"}, {PINO_LCD_SCK, "display E"},
+    {PINO_ENCODER_A, "encoder A"}, {PINO_ENCODER_B, "encoder B"}, {PINO_ENCODER_BOTAO, "encoder botao"},
+    {PINO_PLUVIOMETRO, "pluviometro"},
+  };
+  String html = F("<!DOCTYPE html><html><head><meta charset='utf-8'>"
+                  "<meta name='viewport' content='width=device-width'><meta http-equiv='refresh' content='1'>"
+                  "<title>SABIA - teste de pinos</title><style>body{font-family:system-ui;margin:16px}"
+                  "td{padding:6px 10px;border-bottom:1px solid #ccc}.g{background:#c8f7c5;font-weight:bold}</style>"
+                  "</head><body><h2>Teste de pinos</h2><p>Encoste um fio do pino no GND: a linha fica verde.<br>"
+                  "Atualiza sozinha a cada 1 s. <b>Reinicie o ESP depois do teste.</b></p><table>"
+                  "<tr><td>GPIO</td><td>Uso</td><td>Estado</td></tr>");
+  for (const Item& i : itens) {
+    pinMode(i.pino, INPUT_PULLUP);
+    delayMicroseconds(50);
+    bool noGnd = digitalRead(i.pino) == LOW;
+    html += noGnd ? "<tr class='g'>" : "<tr>";
+    html += "<td>" + String(i.pino) + "</td><td>" + i.uso + "</td><td>";
+    html += noGnd ? "0 - no GND" : "1 - solto";
+    html += "</td></tr>";
+  }
+  html += F("</table></body></html>");
+  servidor.send(200, "text/html; charset=utf-8", html);
 }
 
 void webIniciar() { xTaskCreatePinnedToCore(tarefaWeb, "web", 16384, nullptr, 1, nullptr, ARDUINO_RUNNING_CORE); }
