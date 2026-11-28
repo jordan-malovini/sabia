@@ -12,7 +12,7 @@ Revisão atual: **Rev A** (protoboard)
 | Tempo | RTC DS3231 (I2C), com pilha |
 | Display | LCD gráfico 128x64 (12864B-V2.3, ST7920) em modo serial, com backlight |
 | Entrada local | Encoder rotativo com botão |
-| Clima | BME280 (temperatura, umidade e pressão) e VEML7700 (luz), ambos em I2C |
+| Clima | BME280 ou BMP280 (módulo HW-611; temperatura e pressão, e umidade só no BME280) e VEML7700 (luz), ambos em I2C. O firmware reconhece o chip sozinho. |
 | Chuva | Pluviômetro basculante impresso em 3D, com reed switch; cerca de 0,2 mm por basculada, a calibrar |
 | Armazenamento | LittleFS (flash do ESP) e cartão microSD (SPI) |
 | Nuvem (opcional) | Planilhas no Google Drive, via Google Apps Script |
@@ -26,7 +26,7 @@ Rede --> Fonte 5 V 10 A --> Fusível (3 A) --> TVS --> Distribuição de 5 V e G
                                                       |--> Placa de relés
                                                       |--> Display (VCC e backlight)
                                                       |--> Módulo SD
-ESP32-S3 3V3 --> RTC, BME280, VEML7700, encoder e pull-up do reed
+ESP32-S3 3V3 --> RTC, BME280/BMP280 (VCC e CSB), VEML7700, encoder e pull-up do reed
 GND em comum para todos os módulos
 ```
 

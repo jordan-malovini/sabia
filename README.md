@@ -103,7 +103,7 @@ Testes da página (Node 22 e Google Chrome): `node tests/pagina/teste-pagina.mjs
 
 **Credenciais:** opcional. Para já gravar a placa com o seu Wi-Fi e as suas senhas, copie `firmware/include/secrets.example.h` para `secrets.h` e preencha. O `secrets.h` não vai para o repositório.
 
-Bibliotecas em uso: U8g2 (display), RTClib (relógio), ArduinoJson (API da página) e, do próprio ESP32, WiFi, WebServer, ESPmDNS e Preferences. Previstas: drivers do BME280 e do VEML7700 e SD.
+Bibliotecas em uso: U8g2 (display), RTClib (relógio), ArduinoJson (API da página) e, do próprio ESP32, WiFi, WebServer, ESPmDNS e Preferences. Adafruit BME280 e BMP280 (clima).
 
 ## Estrutura do repositório
 

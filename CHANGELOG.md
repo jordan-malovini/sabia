@@ -47,6 +47,8 @@ Formato: uma seção por versão, da mais nova para a mais antiga.
 
 - Imagem completa da flash para a placa real (`sabia-n16r8-completo.bin`) gerada no GitHub Actions, para gravar pelo navegador sem compilar. Passo a passo no README.
 
+- Sensor de clima BMP280 (módulos HW-611), além do BME280: o firmware lê o ID do chip nos endereços 0x76 e 0x77 e usa a biblioteca certa. Com BMP280 a umidade fica vazia e a temperatura e a pressão seguem normais. A página recebe `sistema.sensorClima`.
+
 ### Alterado
 - Botão do encoder passa do GPIO 21 para o GPIO 42 (mapa de pinos, `pinos.h` e Wokwi). O 21 fica livre.
 - O registro de chuva passa a ser descrito em "intervalos de 10 min" (antes "balde de 10 min").

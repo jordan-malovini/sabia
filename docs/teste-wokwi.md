@@ -31,7 +31,7 @@ Um teste de cada parte do SABIÁ no simulador, na ordem que faz sentido. Cada pa
 | # | Faça | Deve acontecer |
 | --- | --- | --- |
 | 1.1 | Só inicie a simulação. | A tela mostra a logo e, depois de 2 s, a tela de estado com a hora. Todos os LEDs apagados. |
-| 1.2 | Olhe o monitor serial. | Aparece `SABIA v0.4-dev`, `Sensores: BME280 nao encontrado, VEML7700 nao encontrado` (normal: o Wokwi não tem esses sensores) e `Registro: cartao SD`. |
+| 1.2 | Olhe o monitor serial. | Aparece `SABIA v0.4-dev`, `Sensores: BME280/BMP280 nao encontrado, VEML7700 nao encontrado` (normal: o Wokwi não tem esses sensores) e `Registro: cartao SD`. |
 | 1.3 | Espere até 20 s. | Aparece `Wi-Fi "Wokwi-GUEST" conectado. Pagina: http://localhost:8180`. |
 | 1.4 | Espere mais alguns segundos. | Pode aparecer `Relogio acertado pela internet`. A hora da tela deve ficar igual à de Brasília. |
 
