@@ -10,10 +10,13 @@
 //   R;HH:MM;setor;segundos          rega encerrada
 //   E;HH:MM;texto                   evento
 // Resumo (um arquivo só), uma linha por dia encerrado:
-//   AAAA-MM-DD;chuva;max;min;et0;v1;m1;...;v8;m8   (vezes e minutos de cada setor)
+//   AAAA-MM-DD;chuva;max;min;et0;v1;m1;...;v8;m8;umid;pressao;luxMax
+//   (vezes e minutos de cada setor; umidade e pressão médias e luz máxima do
+//   dia vêm no fim e faltam nas linhas antigas)
 
 #pragma once
 
+#include <math.h>
 #include <stddef.h>
 #include <stdint.h>
 
@@ -45,6 +48,7 @@ struct ResumoDia {
   uint32_t dia = 0;  // dias desde 01/01/2000
   float chuvaMm = 0;
   float tempMaxC, tempMinC, et0Mm;  // NAN = sem dado
+  float umidadePct, pressaoHpa, luxMax;  // médias do dia e luz máxima; NAN = sem dado
   uint16_t vezes[NUM_SETORES] = {};
   uint16_t minutos[NUM_SETORES] = {};
   ResumoDia();
@@ -75,6 +79,12 @@ class RegistroDia {
   float tempHoraC(uint8_t hora) const;  // máxima da hora; NAN sem leitura
   float tempMaxC() const;
   float tempMinC() const;
+  float umidadeHoraPct(uint8_t hora) const { return hora < 24 ? umidHora_[hora] : NAN; }
+  float pressaoHoraHpa(uint8_t hora) const { return hora < 24 ? pressHora_[hora] : NAN; }
+  float luxHora(uint8_t hora) const { return hora < 24 ? luxHora_[hora] : NAN; }
+  float umidadeMediaPct() const;
+  float pressaoMediaHpa() const;
+  float luxMax() const;
   uint16_t vezes(uint8_t setor) const { return setor >= 1 && setor <= NUM_SETORES ? vezes_[setor - 1] : 0; }
   uint32_t segundos(uint8_t setor) const { return setor >= 1 && setor <= NUM_SETORES ? segundos_[setor - 1] : 0; }
 
@@ -89,6 +99,7 @@ class RegistroDia {
   uint32_t dia_ = 0;
   float chuvaHora_[24];
   float tempMaxHora_[24], tempMinHora_[24];
+  float umidHora_[24], pressHora_[24], luxHora_[24];
   uint16_t vezes_[NUM_SETORES];
   uint32_t segundos_[NUM_SETORES];
   Evento eventos_[MAX_EVENTOS];

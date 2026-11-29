@@ -11,7 +11,7 @@ namespace sabia {
 
 Leitura::Leitura() : tempC(NAN), umidadePct(NAN), pressaoHpa(NAN), lux(NAN) {}
 HoraClima::HoraClima() : tempMaxC(NAN), tempMinC(NAN), umidadePct(NAN), pressaoHpa(NAN), lux(NAN) {}
-ResumoDia::ResumoDia() : tempMaxC(NAN), tempMinC(NAN), et0Mm(NAN) {}
+ResumoDia::ResumoDia() : tempMaxC(NAN), tempMinC(NAN), et0Mm(NAN), umidadePct(NAN), pressaoHpa(NAN), luxMax(NAN) {}
 
 static float maior(float a, float b) { return isnan(a) ? b : (isnan(b) ? a : (a > b ? a : b)); }
 static float menor(float a, float b) { return isnan(a) ? b : (isnan(b) ? a : (a < b ? a : b)); }
@@ -89,6 +89,7 @@ void RegistroDia::iniciar(uint32_t dia) {
   for (uint8_t h = 0; h < 24; h++) {
     chuvaHora_[h] = 0;
     tempMaxHora_[h] = tempMinHora_[h] = NAN;
+    umidHora_[h] = pressHora_[h] = luxHora_[h] = NAN;
   }
   for (uint8_t s = 0; s < NUM_SETORES; s++) {
     vezes_[s] = 0;
@@ -120,6 +121,10 @@ void RegistroDia::temperatura(uint16_t minutoDoDia, float tempC) {
 void RegistroDia::clima(uint16_t minutoDoDia, const HoraClima& hora, char* linha) {
   temperatura(minutoDoDia, hora.tempMaxC);
   temperatura(minutoDoDia, hora.tempMinC);
+  uint8_t h = minutoDoDia / 60 % 24;
+  if (!isnan(hora.umidadePct)) umidHora_[h] = hora.umidadePct;
+  if (!isnan(hora.pressaoHpa)) pressHora_[h] = hora.pressaoHpa;
+  if (!isnan(hora.lux)) luxHora_[h] = hora.lux;
   if (linha != nullptr) {
     char inicio[10];
     prefixo(inicio, 'T', minutoDoDia);
@@ -195,6 +200,9 @@ bool RegistroDia::aplicarLinha(const char* linha) {
       HoraClima h;
       h.tempMaxC = valor(campos[2]);
       h.tempMinC = total > 3 ? valor(campos[3]) : NAN;
+      h.umidadePct = total > 4 ? valor(campos[4]) : NAN;
+      h.pressaoHpa = total > 5 ? valor(campos[5]) : NAN;
+      h.lux = total > 6 ? valor(campos[6]) : NAN;
       clima(minuto, h);
       return true;
     }
@@ -230,6 +238,21 @@ float RegistroDia::tempMinC() const {
   return v;
 }
 
+static float mediaDe(const float v[24]) {
+  float soma = 0;
+  int n = 0;
+  for (uint8_t h = 0; h < 24; h++) if (!isnan(v[h])) { soma += v[h]; n++; }
+  return n ? soma / n : NAN;
+}
+
+float RegistroDia::umidadeMediaPct() const { return mediaDe(umidHora_); }
+float RegistroDia::pressaoMediaHpa() const { return mediaDe(pressHora_); }
+float RegistroDia::luxMax() const {
+  float v = NAN;
+  for (float l : luxHora_) v = maior(v, l);
+  return v;
+}
+
 ResumoDia RegistroDia::resumo(float et0Mm) const {
   ResumoDia r;
   r.dia = dia_;
@@ -237,6 +260,9 @@ ResumoDia RegistroDia::resumo(float et0Mm) const {
   r.tempMaxC = tempMaxC();
   r.tempMinC = tempMinC();
   r.et0Mm = et0Mm;
+  r.umidadePct = umidadeMediaPct();
+  r.pressaoHpa = pressaoMediaHpa();
+  r.luxMax = luxMax();
   for (uint8_t s = 0; s < NUM_SETORES; s++) {
     r.vezes[s] = vezes_[s];
     r.minutos[s] = static_cast<uint16_t>((segundos_[s] + 30) / 60);
@@ -278,6 +304,9 @@ void formatarResumo(const ResumoDia& r, char linha[TAMANHO_LINHA]) {
     m.inteiro(r.vezes[s]);
     m.inteiro(r.minutos[s]);
   }
+  m.campo(r.umidadePct, 0);
+  m.campo(r.pressaoHpa, 1);
+  m.campo(r.luxMax, 0);
 }
 
 bool lerResumo(const char* linha, ResumoDia& r) {
@@ -285,8 +314,10 @@ bool lerResumo(const char* linha, ResumoDia& r) {
   snprintf(copia, sizeof(copia), "%s", linha);
   size_t n = strlen(copia);
   while (n > 0 && (copia[n - 1] == '\n' || copia[n - 1] == '\r')) copia[--n] = 0;
-  char* campos[5 + 2 * NUM_SETORES] = {};
-  if (separar(copia, campos, 5 + 2 * NUM_SETORES) != 5 + 2 * NUM_SETORES) return false;
+  constexpr uint8_t BASICOS = 5 + 2 * NUM_SETORES;  // linhas antigas param aqui
+  char* campos[BASICOS + 3] = {};
+  uint8_t total = separar(copia, campos, BASICOS + 3);
+  if (total < BASICOS) return false;
   int ano = 0, mes = 0, dia = 0;
   if (sscanf(campos[0], "%d-%d-%d", &ano, &mes, &dia) != 3 || ano < 2000 || ano > 2099 || mes < 1 || mes > 12 || dia < 1 || dia > 31) return false;
   ResumoDia t;
@@ -299,6 +330,9 @@ bool lerResumo(const char* linha, ResumoDia& r) {
     t.vezes[s] = static_cast<uint16_t>(atoi(campos[5 + 2 * s]));
     t.minutos[s] = static_cast<uint16_t>(atoi(campos[6 + 2 * s]));
   }
+  if (total > BASICOS) t.umidadePct = valor(campos[BASICOS]);
+  if (total > BASICOS + 1) t.pressaoHpa = valor(campos[BASICOS + 1]);
+  if (total > BASICOS + 2) t.luxMax = valor(campos[BASICOS + 2]);
   r = t;
   return true;
 }

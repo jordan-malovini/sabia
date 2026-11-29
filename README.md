@@ -87,6 +87,8 @@ O BME280 e o VEML7700 não existem no Wokwi e ficam para a bancada.
 
 **Queda de energia:** se a energia cair no meio da rega, ao voltar o SABIÁ espera 10 min (30 s no simulador) e retoma de onde parou. Na tela, clique retoma na hora e clique longo cancela; no serial, `retomar` e `cancelar`. Para testar, ligue um setor, espere um pouco e digite `reiniciar`.
 
+**Teste de pinos:** com o celular na rede do SABIÁ, abra `http://192.168.4.1/teste-pinos`. A página lista os pinos de sinal (I2C, display, encoder e pluviômetro) e fica verde quando você encosta um fio do pino no GND, como no teste do pluviômetro. Serve para achar fio ou solda com mau contato. Reinicie o ESP depois.
+
 **Página web:** a página vai embutida no firmware (uma gravação só) e comanda o controlador pela rede.
 - **Primeira vez, na placa:** sem Wi-Fi configurado, o SABIÁ liga a rede própria **SABIA** (senha `sabia1234`). Conecte o celular nela e abra `http://192.168.4.1`. Em Ajustes → Rede, informe o Wi-Fi da casa. Outra forma é digitar `wifi NOME SENHA` no monitor serial.
 - **No dia a dia:** com o Wi-Fi da casa, abra `http://sabia.local` ou o endereço que o comando `wifi` mostra no serial. Se o Wi-Fi da casa cair, a rede própria volta sozinha depois de 20 s.

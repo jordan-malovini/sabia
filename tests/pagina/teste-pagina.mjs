@@ -75,12 +75,15 @@ ok((await ev(`demo.fila.map(f=>f.setor).join(",")`)) === "1,3,5,7", "programa B 
 ok((await ev(`demo.fila[0].duracaoS`)) === 35 * 60, "com o tempo do programa");
 
 // histórico
+await ev(`location.hash='clima'`); await espera(400);
+ok((await ev(`document.querySelectorAll('#graficosClima svg').length`)) === 5, "clima hoje: chuva, temperatura, umidade, pressão e luz");
+await clicar('#periodosClima [data-p="7d"]'); await espera(300);
+ok((await ev(`document.querySelectorAll('#graficosClima svg').length`)) === 6, "clima 7 dias: os 5 e mais a evaporação");
+await clicar('#periodosClima [data-p="30d"]'); await espera(300);
+ok((await ev(`document.querySelectorAll('#graficosClima svg rect').length`)) > 0 && !(await ev(`document.querySelector('#graficosClima').innerHTML.includes('NaN')`)), "clima 30 dias desenha, sem NaN");
+ok((await ev(`document.querySelector('#numeros').textContent.includes('hPa')`)), "painel mostra a pressão no card de temperatura");
 await ev(`location.hash='historico'`); await espera(400);
-ok((await ev(`document.querySelectorAll('#graficos svg').length`)) === 2, "hoje: 2 gráficos");
-await clicar('#periodos [data-p="7d"]'); await espera(300);
-ok((await ev(`document.querySelectorAll('#graficos svg').length`)) === 3, "7 dias: 3 gráficos");
-await clicar('#periodos [data-p="30d"]'); await espera(300);
-ok((await ev(`document.querySelectorAll('#graficos svg rect').length`)) > 0, "30 dias desenha");
+ok((await ev(`document.querySelectorAll('#tabelaRegas tbody tr').length`)) > 0, "histórico mostra as regas");
 
 // ajustes
 await ev(`location.hash='ajustes'`); await espera(400);

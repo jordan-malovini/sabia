@@ -191,6 +191,7 @@ dialog .acoes-dialogo .btn{flex:1}
     <p class="marca">SABIÁ</p>
     <p class="suave pequeno" style="margin:0 12px 12px">Irrigação automática</p>
     <a href="#painel" data-pagina="painel">Painel</a>
+    <a href="#clima" data-pagina="clima">Clima</a>
     <a href="#historico" data-pagina="historico">Histórico</a>
     <a href="#ajustes" data-pagina="ajustes">Ajustes</a>
   </nav>
@@ -220,6 +221,16 @@ dialog .acoes-dialogo .btn{flex:1}
         <div class="setores" id="listaSetores"></div>
       </section>
 
+      <!-- CLIMA: todos os dados medidos, em gráficos -->
+      <section id="clima" class="pagina oculto" style="display:flex;flex-direction:column;gap:16px">
+        <div class="periodos" id="periodosClima">
+          <button data-p="hoje" class="ativo">Hoje</button>
+          <button data-p="7d">7 dias</button>
+          <button data-p="30d">30 dias</button>
+        </div>
+        <div class="graficos" id="graficosClima"></div>
+      </section>
+
       <!-- HISTÓRICO -->
       <section id="historico" class="pagina oculto" style="display:flex;flex-direction:column;gap:16px">
         <div class="periodos" id="periodos">
@@ -227,7 +238,7 @@ dialog .acoes-dialogo .btn{flex:1}
           <button data-p="7d">7 dias</button>
           <button data-p="30d">30 dias</button>
         </div>
-        <div class="graficos" id="graficos"></div>
+        <p id="avisoHistorico" class="aviso oculto"></p>
         <div class="cartao">
           <h3 class="titulo-secao" style="margin-bottom:8px">Regas no período</h3>
           <table id="tabelaRegas"></table>
@@ -256,6 +267,7 @@ dialog .acoes-dialogo .btn{flex:1}
 
   <nav class="navinferior" aria-label="Navegação">
     <a href="#painel" data-pagina="painel">Painel</a>
+    <a href="#clima" data-pagina="clima">Clima</a>
     <a href="#historico" data-pagina="historico">Histórico</a>
     <a href="#ajustes" data-pagina="ajustes">Ajustes</a>
   </nav>
@@ -476,7 +488,7 @@ const demo = {
       fila: this.fila.map(p => ({ ...p })),
       proximaRega: prox ? { programa: LETRAS[prox.programa], hora: prox.hora, quando: rotuloDia(prox.dias) } : null,
       pausaChuvaDias: this.pausaAte && this.pausaAte > agora ? Math.ceil((this.pausaAte - meiaNoite(agora)) / 86400000) : 0,
-      clima: { chuvaHojeMm: 4.2, chuvaMesMm: 86, tempC: 27.5, tempMaxC: 31.2, tempMinC: 21.4, et0HojeMm: 4.6 },
+      clima: { chuvaHojeMm: 4.2, chuvaMesMm: 86, tempC: 27.5, tempMaxC: 31.2, tempMinC: 21.4, umidadePct: 64, pressaoHpa: 1011.2, lux: 54321, et0HojeMm: 4.6 },
       setores: this.config.setores.map((s, i) => {
         const px = proximoInicio(this.config, agora, i, this.pausaAte);
         return {
@@ -528,7 +540,10 @@ const demo = {
     if (periodo === "hoje") {
       const chuva = Array.from({ length: 24 }, (_, h) => (h >= 13 && h <= 16 ? [0.6, 2.2, 1.0, 0.4][h - 13] : 0));
       const temp = Array.from({ length: 24 }, (_, h) => 22 + 9 * Math.max(0, Math.sin((h - 6) / 24 * 2 * Math.PI)) + r());
-      return { rotulos: Array.from({ length: 24 }, (_, h) => `${h}h`), chuvaMm: chuva, tempMaxC: temp, tempMinC: null, et0Mm: null };
+      const umid = temp.map(v => Math.round(100 - (v - 18) * 3));
+      const press = Array.from({ length: 24 }, (_, h) => 1012 - h * 0.12 + r() * 0.3);
+      const luz = Array.from({ length: 24 }, (_, h) => (h >= 6 && h <= 18 ? Math.round(90000 * Math.sin((h - 6) / 12 * Math.PI)) : 0));
+      return { rotulos: Array.from({ length: 24 }, (_, h) => `${h}h`), chuvaMm: chuva, tempMaxC: temp, tempMinC: null, et0Mm: null, umidadePct: umid, pressaoHpa: press, lux: luz };
     }
     const n = periodo === "7d" ? 7 : 30;
     const hoje = new Date();
@@ -540,7 +555,10 @@ const demo = {
     const tempMaxC = rotulos.map(() => 28 + r() * 5);
     const tempMinC = rotulos.map(() => 19 + r() * 3);
     const et0Mm = rotulos.map((_, i) => 3.2 + r() * 2 - (chuvaMm[i] > 0 ? 1 : 0));
-    return { rotulos, chuvaMm, tempMaxC, tempMinC, et0Mm };
+    const umidadePct = rotulos.map((_, i) => Math.round(62 + r() * 12 + (chuvaMm[i] > 0 ? 10 : 0)));
+    const pressaoHpa = rotulos.map(() => 1008 + r() * 6);
+    const lux = rotulos.map((_, i) => Math.round(chuvaMm[i] > 0 ? 40000 + r() * 20000 : 80000 + r() * 30000));
+    return { rotulos, chuvaMm, tempMaxC, tempMinC, et0Mm, umidadePct, pressaoHpa, lux };
   },
   regas(periodo) {
     const f = periodo === "hoje" ? 1 : periodo === "7d" ? 6 : 24;
@@ -591,7 +609,7 @@ const api = {
    --------------------------------------------------------------------- */
 const estadoApp = {
   estado: null, config: null, rascunho: null, sujo: false,
-  ultimaAtualizacao: 0, logado: false, periodo: "hoje", pagina: "painel",
+  ultimaAtualizacao: 0, logado: false, periodo: "hoje", periodoClima: "hoje", pagina: "painel",
   mostrarTodos: false,
 };
 
@@ -615,7 +633,7 @@ async function enviar(cmd, msgOk) {
 /* ---------------------------------------------------------------------
    Navegação
    --------------------------------------------------------------------- */
-const TITULOS = { painel: "Painel", historico: "Histórico", ajustes: "Ajustes" };
+const TITULOS = { painel: "Painel", clima: "Clima", historico: "Histórico", ajustes: "Ajustes" };
 function irPara(pagina) {
   if (!TITULOS[pagina]) pagina = "painel";
   estadoApp.pagina = pagina;
@@ -623,6 +641,7 @@ function irPara(pagina) {
   $$("[data-pagina]").forEach(a => a.classList.toggle("ativo", a.dataset.pagina === pagina));
   const t = $("#tituloPagina"); t.textContent = TITULOS[pagina];
   t.classList.toggle("oculto", window.innerWidth < 900);
+  if (pagina === "clima") desenharClima();
   if (pagina === "historico") desenharHistorico();
   if (pagina === "ajustes") desenharAjustes();
   $("#barraSalvar").classList.toggle("oculto", !(estadoApp.sujo && pagina === "ajustes"));
@@ -750,7 +769,7 @@ function desenharNumeros() {
     <p class="valor">${val} <span>${un}</span></p>${extra}</div>`;
   $("#numeros").innerHTML =
     card("Chuva hoje", num(c.chuvaHojeMm), "mm") +
-    card("Temperatura", num(c.tempC), "°C", `<p class="suave pequeno">máx ${num(c.tempMaxC, 0)}° · mín ${num(c.tempMinC, 0)}°${c.umidadePct != null ? ` · umidade ${num(c.umidadePct, 0)}%` : ""}</p>`) +
+    card("Temperatura", num(c.tempC), "°C", `<p class="suave pequeno">máx ${num(c.tempMaxC, 0)}° · mín ${num(c.tempMinC, 0)}°${c.umidadePct != null ? ` · umidade ${num(c.umidadePct, 0)}%` : ""}${c.pressaoHpa != null ? ` · ${num(c.pressaoHpa, 0)} hPa` : ""}</p>`) +
     card("Chuva no mês", num(c.chuvaMesMm, 0), "mm") +
     card("Evaporação hoje", num(c.et0HojeMm), "mm", `<p class="suave pequeno">ET0 estimada</p>`);
 }
@@ -862,8 +881,9 @@ function graficoLinhas(series, rotulos, opcoes = {}) {
   const L = 330, A = 150, base = 120, topo = 12;
   // Valores nulos (hora ou dia sem leitura) viram um buraco na linha.
   const todos = series.flatMap(s => s.valores).filter(v => v != null);
-  if (!todos.length) return `<p class="suave pequeno">Sem leituras de temperatura neste período.</p>`;
-  const min = Math.floor(Math.min(...todos) - 1), max = Math.ceil(Math.max(...todos) + 1);
+  if (!todos.length) return `<p class="suave pequeno">${esc(opcoes.vazio || "Sem leituras de temperatura neste período.")}</p>`;
+  const folga = opcoes.folga ?? 1;
+  const min = Math.floor(Math.min(...todos) - folga), max = Math.ceil(Math.max(...todos) + folga);
   const passo = L / rotulos.length, y = v => base - ((v - min) / (max - min)) * (base - topo);
   const cadaRot = Math.ceil(rotulos.length / 7);
   let s = `<svg viewBox="0 0 ${L} ${A}" role="img" aria-label="${esc(opcoes.descricao || "")}">`;
@@ -884,30 +904,47 @@ function graficoLinhas(series, rotulos, opcoes = {}) {
   return s + "</svg>";
 }
 
+const cartaoGrafico = (titulo, svg, legenda = "") => `<div class="cartao grafico"><h3>${titulo}</h3>${svg}${legenda}</div>`;
+const temDados = lista => Array.isArray(lista) && lista.some(v => v != null);
+const SEM_RELOGIO = "Ainda não há histórico. Sem o relógio (RTC) o controlador não sabe a data e não grava o registro.";
+
+async function desenharClima() {
+  const p = estadoApp.periodoClima;
+  $$("#periodosClima button").forEach(b => b.classList.toggle("ativo", b.dataset.p === p));
+  let h;
+  try { h = await api.historico(p); } catch { $("#graficosClima").innerHTML = `<p class="aviso erro">Não foi possível carregar os dados.</p>`; return; }
+  if (!h.rotulos.length) { $("#graficosClima").innerHTML = `<p class="aviso">${SEM_RELOGIO}</p>`; return; }
+  const hoje = p === "hoje", porQue = hoje ? "por hora" : "por dia";
+  const total = h.chuvaMm.reduce((a, b) => a + b, 0);
+  let html = cartaoGrafico(`Chuva ${porQue} · total ${num(total)} mm`,
+    graficoBarras(h.chuvaMm, h.rotulos, "#2B6CA3", { descricao: "Chuva no período" }));
+  if (hoje) {
+    html += cartaoGrafico("Temperatura ao longo do dia (°C)", graficoLinhas([{ valores: h.tempMaxC, cor: "#B7791F" }], h.rotulos, { descricao: "Temperatura hora a hora" }));
+  } else {
+    html += cartaoGrafico("Temperatura (°C)", graficoLinhas([{ valores: h.tempMaxC, cor: "#B7791F" }, { valores: h.tempMinC, cor: "#2B6CA3" }], h.rotulos, { descricao: "Temperatura máxima e mínima" }),
+      `<div class="legenda"><span><i style="background:#B7791F"></i>máxima</span><span><i style="background:#2B6CA3"></i>mínima</span></div>`);
+  }
+  html += cartaoGrafico(`Umidade do ar (%)${hoje ? "" : " · média do dia"}`,
+    graficoLinhas([{ valores: h.umidadePct || [], cor: "#2F855A" }], h.rotulos, { descricao: "Umidade relativa do ar", vazio: "Sem leituras de umidade neste período (o BMP280 não mede umidade).", folga: 3 }));
+  html += cartaoGrafico(`Pressão atmosférica (hPa)${hoje ? "" : " · média do dia"}`,
+    graficoLinhas([{ valores: h.pressaoHpa || [], cor: "#6B46C1" }], h.rotulos, { descricao: "Pressão atmosférica", vazio: "Sem leituras de pressão neste período.", folga: 1 }),
+    `<p class="suave pequeno" style="margin-top:6px">Pressão caindo rápido costuma anunciar chuva.</p>`);
+  html += cartaoGrafico(`Luz (lux)${hoje ? "" : " · máxima do dia"}`,
+    temDados(h.lux) ? graficoBarras(h.lux, h.rotulos, "#D69E2E", { descricao: "Luz ambiente" }) : `<p class="suave pequeno">Sem leituras de luz neste período.</p>`);
+  if (!hoje) html += cartaoGrafico("Evaporação estimada (ET0, mm)", graficoBarras(h.et0Mm, h.rotulos, "#B7791F", { descricao: "Evapotranspiração por dia" }));
+  $("#graficosClima").innerHTML = html;
+}
+
 async function desenharHistorico() {
   const p = estadoApp.periodo;
   $$("#periodos button").forEach(b => b.classList.toggle("ativo", b.dataset.p === p));
   let h;
-  try { h = await api.historico(p); } catch { $("#graficos").innerHTML = `<p class="aviso erro">Não foi possível carregar o histórico.</p>`; return; }
-  if (!h.rotulos.length) {
-    $("#graficos").innerHTML = `<p class="aviso">Ainda não há histórico. Sem o relógio (RTC) o controlador não sabe a data e não grava o registro.</p>`;
-    $("#tabelaRegas").innerHTML = ""; $("#eventos").innerHTML = "";
-    $$("[data-csv]").forEach(b => { b.disabled = true; });
-    return;
-  }
-  $$("[data-csv]").forEach(b => { b.disabled = false; });
-  const total = h.chuvaMm.reduce((a, b) => a + b, 0);
-  const cartao = (titulo, svg, legenda = "") => `<div class="cartao grafico"><h3>${titulo}</h3>${svg}${legenda}</div>`;
-  let html = cartao(`Chuva ${p === "hoje" ? "por hora" : "por dia"} · total ${num(total)} mm`,
-    graficoBarras(h.chuvaMm, h.rotulos, "#2B6CA3", { descricao: "Chuva no período" }));
-  if (p === "hoje") {
-    html += cartao("Temperatura ao longo do dia (°C)", graficoLinhas([{ valores: h.tempMaxC, cor: "#B7791F" }], h.rotulos, { descricao: "Temperatura hora a hora" }));
-  } else {
-    html += cartao("Temperatura (°C)", graficoLinhas([{ valores: h.tempMaxC, cor: "#B7791F" }, { valores: h.tempMinC, cor: "#2B6CA3" }], h.rotulos, { descricao: "Temperatura máxima e mínima" }),
-      `<div class="legenda"><span><i style="background:#B7791F"></i>máxima</span><span><i style="background:#2B6CA3"></i>mínima</span></div>`);
-    html += cartao("Evaporação estimada (ET0, mm)", graficoBarras(h.et0Mm, h.rotulos, "#B7791F", { descricao: "Evapotranspiração por dia" }));
-  }
-  $("#graficos").innerHTML = html;
+  try { h = await api.historico(p); } catch { $("#avisoHistorico").textContent = "Não foi possível carregar o histórico."; $("#avisoHistorico").classList.remove("oculto"); return; }
+  const semDados = !h.rotulos.length;
+  $("#avisoHistorico").textContent = semDados ? SEM_RELOGIO : "";
+  $("#avisoHistorico").classList.toggle("oculto", !semDados);
+  $$("[data-csv]").forEach(b => { b.disabled = semDados; });
+  if (semDados) { $("#tabelaRegas").innerHTML = ""; $("#eventos").innerHTML = ""; return; }
 
   $("#tabelaRegas").innerHTML = `<thead><tr><th>Setor</th><th class="num">Regas</th><th class="num">Tempo</th></tr></thead><tbody>` +
     (h.regas.length ? h.regas.map(r => `<tr><td>${esc(r.nome)}</td><td class="num">${r.vezes}</td><td class="num">${r.minutos} min</td></tr>`).join("")
@@ -1234,6 +1271,7 @@ document.addEventListener("click", ev => {
   else if (b.id === "btnDescartar") { estadoApp.sujo = false; estadoApp.rascunho = structuredClone(estadoApp.config); $("#novaSenha").value = ""; preencherAjustes(); $("#barraSalvar").classList.add("oculto"); }
   else if (b.dataset.passo) { const i = $("#dlgLigarMin"); i.value = Math.max(1, Math.min(Number(i.max) || 240, (Number(i.value) || 0) + Number(b.dataset.passo))); }
   else if (b.closest("#periodos")) { estadoApp.periodo = b.dataset.p; desenharHistorico(); }
+  else if (b.closest("#periodosClima")) { estadoApp.periodoClima = b.dataset.p; desenharClima(); }
   else if (b.dataset.csv) baixarCsv(b.dataset.csv);
 });
 $("#senhaEntrar").addEventListener("keydown", ev => { if (ev.key === "Enter") entrar(); });

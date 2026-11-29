@@ -49,7 +49,12 @@ Formato: uma seção por versão, da mais nova para a mais antiga.
 
 - Sensor de clima BMP280 (módulos HW-611), além do BME280: o firmware lê o ID do chip nos endereços 0x76 e 0x77 e usa a biblioteca certa. Com BMP280 a umidade fica vazia e a temperatura e a pressão seguem normais. A página recebe `sistema.sensorClima`.
 
+- Página `/teste-pinos` para testar os pinos de sinal encostando um fio no GND, e varredura do I2C no boot (comando `i2c`).
+
+- Aba **Clima** na página, com gráficos de chuva, temperatura, umidade, pressão, luz e evaporação (hoje, 7 e 30 dias). O registro passa a guardar umidade, pressão e luz por hora e no resumo de cada dia, e `/api/historico` traz `umidadePct`, `pressaoHpa` e `lux`. A pressão também aparece no card de temperatura do painel. A aba Histórico fica com as regas, os eventos e os CSV.
+
 ### Alterado
+- SDA do I2C passa do GPIO 8 para o GPIO 21: na placa real o GPIO 8 não lê (teste de pinos). Mapa de pinos, `pinos.h` e Wokwi.
 - Botão do encoder passa do GPIO 21 para o GPIO 42 (mapa de pinos, `pinos.h` e Wokwi). O 21 fica livre.
 - O registro de chuva passa a ser descrito em "intervalos de 10 min" (antes "balde de 10 min").
 - Fica explícito que a ET0 usa só temperatura, e que umidade, pressão e luz são registradas para uso futuro.

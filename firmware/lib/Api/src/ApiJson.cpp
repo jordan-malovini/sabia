@@ -518,12 +518,18 @@ void historicoHojeParaJson(JsonObject o, const RegistroDia& hoje, const char* co
   JsonArray rotulos = o["rotulos"].to<JsonArray>();
   JsonArray chuva = o["chuvaMm"].to<JsonArray>();
   JsonArray temp = o["tempMaxC"].to<JsonArray>();
+  JsonArray umid = o["umidadePct"].to<JsonArray>();
+  JsonArray press = o["pressaoHpa"].to<JsonArray>();
+  JsonArray luz = o["lux"].to<JsonArray>();
   for (uint8_t h = 0; h < 24; h++) {
     char rotulo[5];
     snprintf(rotulo, sizeof(rotulo), "%uh", h);
     rotulos.add(rotulo);
     medida(chuva, hoje.chuvaHoraMm(h));
     medida(temp, hoje.tempHoraC(h));
+    medida(umid, hoje.umidadeHoraPct(h));
+    medida(press, hoje.pressaoHoraHpa(h));
+    medida(luz, hoje.luxHora(h));
   }
   o["tempMinC"] = static_cast<const char*>(nullptr);
   o["et0Mm"] = static_cast<const char*>(nullptr);
@@ -544,6 +550,9 @@ void historicoDiasParaJson(JsonObject o, uint16_t nDias, const ResumoDia* resumo
   JsonArray maxima = o["tempMaxC"].to<JsonArray>();
   JsonArray minima = o["tempMinC"].to<JsonArray>();
   JsonArray et0 = o["et0Mm"].to<JsonArray>();
+  JsonArray umid = o["umidadePct"].to<JsonArray>();
+  JsonArray press = o["pressaoHpa"].to<JsonArray>();
+  JsonArray luz = o["lux"].to<JsonArray>();
   uint32_t vezes[NUM_SETORES] = {}, minutos[NUM_SETORES] = {};
   ResumoDia resumoHoje = hoje.resumo(et0HojeMm);
   if (nDias < 1) nDias = 1;
@@ -566,12 +575,18 @@ void historicoDiasParaJson(JsonObject o, uint16_t nDias, const ResumoDia* resumo
       medida(maxima, NAN);
       medida(minima, NAN);
       medida(et0, NAN);
+      medida(umid, NAN);
+      medida(press, NAN);
+      medida(luz, NAN);
       continue;
     }
     medida(chuva, r->chuvaMm);
     medida(maxima, r->tempMaxC);
     medida(minima, r->tempMinC);
     medida(et0, r->et0Mm);
+    medida(umid, r->umidadePct);
+    medida(press, r->pressaoHpa);
+    medida(luz, r->luxMax);
     for (uint8_t s = 0; s < NUM_SETORES; s++) {
       vezes[s] += r->vezes[s];
       minutos[s] += r->minutos[s];

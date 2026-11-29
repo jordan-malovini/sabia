@@ -141,7 +141,7 @@ void test_resumo_vai_e_volta() {
   d.rega(900, 8, 2400);
   char linha[TAMANHO_LINHA];
   formatarResumo(d.resumo(4.6f), linha);
-  TEST_ASSERT_EQUAL_STRING("2026-11-13;4.2;31.2;21.4;4.6;1;35;0;0;0;0;0;0;0;0;0;0;0;0;2;80", linha);
+  TEST_ASSERT_EQUAL_STRING("2026-11-13;4.2;31.2;21.4;4.6;1;35;0;0;0;0;0;0;0;0;0;0;0;0;2;80;;;", linha);
 
   ResumoDia r;
   TEST_ASSERT_TRUE(lerResumo(linha, r));
@@ -156,12 +156,43 @@ void test_resumo_vai_e_volta() {
   RegistroDia semSensor;
   semSensor.iniciar(diasDesde2000(2026, 1, 1));
   formatarResumo(semSensor.resumo(NAN), linha);
-  TEST_ASSERT_EQUAL_STRING("2026-01-01;0.0;;;;0;0;0;0;0;0;0;0;0;0;0;0;0;0;0;0", linha);
+  TEST_ASSERT_EQUAL_STRING("2026-01-01;0.0;;;;0;0;0;0;0;0;0;0;0;0;0;0;0;0;0;0;;;", linha);
   TEST_ASSERT_TRUE(lerResumo(linha, r));
   TEST_ASSERT_TRUE(isnan(r.tempMaxC) && isnan(r.et0Mm));
 
   TEST_ASSERT_FALSE(lerResumo("2026-11-13;4.2", r));
   TEST_ASSERT_FALSE(lerResumo("data;1;2;3;4;0;0;0;0;0;0;0;0;0;0;0;0;0;0;0;0", r));
+}
+
+void test_umidade_pressao_e_luz_por_hora_e_por_dia() {
+  RegistroDia d;
+  d.iniciar(diasDesde2000(2026, 11, 28));
+  HoraClima manha, tarde;
+  manha.tempMaxC = 24; manha.umidadePct = 80; manha.pressaoHpa = 1012.0f; manha.lux = 20000;
+  tarde.tempMaxC = 30; tarde.umidadePct = 60; tarde.pressaoHpa = 1008.0f; tarde.lux = 90000;
+  d.clima(9 * 60, manha);
+  d.clima(15 * 60, tarde);
+  TEST_ASSERT_TRUE(perto(80, d.umidadeHoraPct(9)));
+  TEST_ASSERT_TRUE(perto(1008.0f, d.pressaoHoraHpa(15)));
+  TEST_ASSERT_TRUE(isnan(d.luxHora(3)));
+  TEST_ASSERT_TRUE(perto(70, d.umidadeMediaPct()));
+  TEST_ASSERT_TRUE(perto(1010.0f, d.pressaoMediaHpa()));
+  TEST_ASSERT_TRUE(perto(90000, d.luxMax()));
+
+  // Reler a linha T do arquivo traz umidade, pressão e luz de volta.
+  RegistroDia relido;
+  TEST_ASSERT_TRUE(relido.aplicarLinha("T;15:00;30.0;29.0;60;1008.0;90000"));
+  TEST_ASSERT_TRUE(perto(60, relido.umidadeHoraPct(15)) && perto(90000, relido.luxHora(15)));
+
+  // O resumo leva as médias no fim da linha e lê também as linhas antigas, sem elas.
+  char linha[TAMANHO_LINHA];
+  formatarResumo(d.resumo(NAN), linha);
+  TEST_ASSERT_EQUAL_STRING("2026-11-28;0.0;30.0;24.0;;0;0;0;0;0;0;0;0;0;0;0;0;0;0;0;0;70;1010.0;90000", linha);
+  ResumoDia r;
+  TEST_ASSERT_TRUE(lerResumo(linha, r));
+  TEST_ASSERT_TRUE(perto(70, r.umidadePct) && perto(1010.0f, r.pressaoHpa) && perto(90000, r.luxMax));
+  TEST_ASSERT_TRUE(lerResumo("2026-11-27;1.0;29.0;20.0;4.0;0;0;0;0;0;0;0;0;0;0;0;0;0;0;0;0", r));
+  TEST_ASSERT_TRUE(isnan(r.umidadePct) && isnan(r.luxMax));
 }
 
 void test_acumular_leituras_da_hora() {
@@ -196,6 +227,7 @@ int main(int, char**) {
   RUN_TEST(test_eventos_guardam_so_os_mais_recentes);
   RUN_TEST(test_reler_o_arquivo_refaz_o_dia);
   RUN_TEST(test_resumo_vai_e_volta);
+  RUN_TEST(test_umidade_pressao_e_luz_por_hora_e_por_dia);
   RUN_TEST(test_acumular_leituras_da_hora);
   RUN_TEST(test_lux_do_veml7700);
   return UNITY_END();
