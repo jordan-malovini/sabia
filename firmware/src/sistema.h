@@ -52,6 +52,7 @@ void sensoresVarrerI2c();               // lista no serial quem responde no I2C
 bool sensoresTick(uint32_t agoraMs);     // true quando fez uma leitura nova
 const Leitura& sensoresLeitura();        // última leitura; NAN no que não há
 const char* sensoresNomeClima();         // "BME280", "BMP280" ou nullptr sem sensor
+bool sensoresTemLuz();                   // VEML7700 respondendo
 
 // Registro e histórico (registro.cpp).
 void registroIniciar();
@@ -85,8 +86,14 @@ bool balancoAdiando();                             // choveu o bastante para adi
 
 // Envio ao Google Drive (drive.cpp). driveTick roda na tarefa web.
 void driveTick();
+const char* drivePedirEnvio();  // "Enviar agora": nullptr se o pedido foi aceito
 uint32_t driveUltimoDiaEnviado();
 const char* driveUltimoErro();
+bool driveEnvioRecente(uint32_t agoraMs);  // um envio começou há menos de 1 min e não falhou
+bool driveFalhou();                        // o último envio não deu certo
+
+// LED RGB da placa (led.cpp).
+void ledTick(uint32_t agoraMs, bool regando);
 
 // Servidor web e Wi-Fi (web.cpp).
 void webIniciar();

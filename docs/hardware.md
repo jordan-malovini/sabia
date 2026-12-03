@@ -36,7 +36,7 @@ O mapa de pinos está em [mapa-de-pinos.md](mapa-de-pinos.md).
 
 - **Reed do pluviômetro:** pull-up de 10 kΩ ao 3V3, capacitor de 100 nF ao GND e resistor de 1 kΩ em série, perto do ESP. Cabo trançado ou blindado, com até 3 m.
 - **Display:** alimentado em 5 V. O sinal de 3,3 V do ESP é testado direto, e um conversor de nível de 4 canais só entra se for necessário.
-- **Relés:** GND em comum com o ESP. Se algum relé ficar parcialmente ligado, as saídas passam a open-drain. Se a placa acionar algum relé durante o reset do ESP, entram pull-ups externos de 10 kΩ nas entradas dela, para que os pinos não fiquem flutuando.
+- **Relés:** GND em comum com o ESP. As entradas da placa são ativas em nível baixo, e o sinal passa por **conversores de nível bidirecionais** (3,3 V do ESP para 5 V da placa), nos 9 sinais. Não usar open-drain direto no ESP, que não é feito para 5 V. Se a placa acionar algum relé durante o reset do ESP, entram pull-ups externos de 10 kΩ nas entradas dela, para que os pinos não fiquem flutuando.
 - **Encoder:** capacitor de 100 nF do pino ao GND em A, B e no botão.
 - **Alimentação:** capacitor de 470 µF perto do ESP para absorver o ruído do conversor da placa de relés.
 - **Distribuição:** placa de expansão com bornes para 5 V, 3V3 e GND, sem emendas.

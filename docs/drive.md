@@ -2,7 +2,7 @@
 
 O SABIÁ pode mandar o registro de cada dia para uma planilha no Google Drive. Quem recebe é um pequeno programa (Google Apps Script) que roda na sua conta do Google, de graça. O código dele está em [`tools/drive/Codigo.gs`](../tools/drive/Codigo.gs).
 
-**Estado:** o firmware e o script estão escritos, mas o envio ainda não foi testado com uma conta de verdade.
+**Estado:** testado com uma conta de verdade em 03/12/2026, pelo botão "Enviar agora". O envio automático depois da meia-noite ainda está em observação.
 
 ## Como funciona
 
@@ -30,10 +30,15 @@ Na página do SABIÁ, em **Ajustes → Registro**:
 
 1. Cole o endereço em "Endereço do Apps Script".
 2. Ligue "Enviar ao Google Drive".
-3. Escolha de quantas em quantas horas o controlador confere se há dias a enviar.
+3. Escolha de quantas em quantas horas o controlador confere se há dias a enviar (aceita fração: 0,1 h = 6 min).
 4. Salve.
+5. Para testar na hora, toque em **Enviar agora**: vai o registro de hoje até o momento.
 
 O toque em "Tudo certo", no topo da página, mostra até que dia o registro já foi enviado, ou o motivo da última falha.
+
+## Painel no computador
+
+Para ver as planilhas em gráficos, use [`tools/painel`](../tools/painel/README.md).
 
 ## Cuidados
 

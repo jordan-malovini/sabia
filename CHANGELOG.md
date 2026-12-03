@@ -53,7 +53,18 @@ Formato: uma seção por versão, da mais nova para a mais antiga.
 
 - Aba **Clima** na página, com gráficos de chuva, temperatura, umidade, pressão, luz e evaporação (hoje, 7 e 30 dias). O registro passa a guardar umidade, pressão e luz por hora e no resumo de cada dia, e `/api/historico` traz `umidadePct`, `pressaoHpa` e `lux`. A pressão também aparece no card de temperatura do painel. A aba Histórico fica com as regas, os eventos e os CSV.
 
+- LED RGB da placa (GPIO 48) como indicador de estado: tudo certo, regando, envio ao Drive e avisos de falha.
+- Botão **Enviar agora** para o Drive (comando `enviarDrive`).
+- Aparelho lembrado depois de entrar na página, até tocar em "Sair" ou trocar a senha.
+- Painel no computador (`tools/painel/painel.py`) a partir das planilhas do Drive.
+
+### Corrigido
+- Envio ao Drive falhava com código -11 ou 400 na confirmação: o redirecionamento passa a ser seguido com um pedido limpo, e a espera sobe para 45 s.
+- Eventos do começo do boot (como "Controlador ligado") eram gravados como 00:00.
+
 ### Alterado
+- O intervalo de envio ao Drive aceita fração de hora (mínimo 0,1 h).
+- O campo "Sair sozinho depois de" saiu da página.
 - SDA do I2C passa do GPIO 8 para o GPIO 21: na placa real o GPIO 8 não lê (teste de pinos). Mapa de pinos, `pinos.h` e Wokwi.
 - Botão do encoder passa do GPIO 21 para o GPIO 42 (mapa de pinos, `pinos.h` e Wokwi). O 21 fica livre.
 - O registro de chuva passa a ser descrito em "intervalos de 10 min" (antes "balde de 10 min").
