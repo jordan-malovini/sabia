@@ -49,6 +49,7 @@ Em montagem na bancada. O firmware roda na placa, com relógio, sensor de clima,
 | [docs/caixa.md](docs/caixa.md) | Caixa impressa em 3D: leiaute, medidas, impressão e montagem |
 | [docs/mapa-de-pinos.md](docs/mapa-de-pinos.md) | GPIOs do ESP32-S3 e endereços I2C |
 | [docs/api.md](docs/api.md) | Comunicação entre a página web e o firmware |
+| [docs/acesso-remoto.md](docs/acesso-remoto.md) | Acesso de fora de casa pelo Tailscale |
 | [docs/drive.md](docs/drive.md) | Envio do registro ao Google Drive |
 | [tools/painel/](tools/painel/README.md) | Painel no computador a partir das planilhas |
 | [docs/decisoes/](docs/decisoes/) | Por que cada escolha foi feita (agenda por programas, por exemplo) |
