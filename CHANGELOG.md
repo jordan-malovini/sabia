@@ -5,6 +5,8 @@ Formato: uma seção por versão, da mais nova para a mais antiga.
 ## [0.1] - em desenvolvimento
 
 ### Adicionado
+- Porta de entrada em um ESP32-C3 (`tools/porta-remota`): abre a própria página do Sabiá de fora, pelo Tailscale.
+- Latitude aceita qualquer número de casas decimais na página.
 - Estrutura do firmware no PlatformIO, com ambientes para o Wokwi, para a placa N16R8 e para testes no computador.
 - Controlador de setores: fila com um setor por vez, modo ciclo, pular, parar setor e parar tudo, e tempo máximo por rega (RF01 a RF04, RF13).
 - Sequência válvula e bomba: a bomba liga 2 s depois de a válvula abrir e desliga 1 s antes de ela fechar, com pausa de 3 s entre setores (RF05).
