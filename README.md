@@ -42,6 +42,7 @@ Em montagem na bancada. O firmware roda na placa, com relógio, sensor de clima,
 
 | Documento | Conteúdo |
 | --- | --- |
+| [docs/tutorial.md](docs/tutorial.md) | **Comece aqui:** passo a passo do zero, LED e problemas comuns |
 | [docs/requisitos.md](docs/requisitos.md) | Objetivos, requisitos, escopo, limitações e roteiro |
 | [docs/arquitetura.md](docs/arquitetura.md) | Software, lógica de irrigação, interface e dados |
 | [docs/hardware.md](docs/hardware.md) | Componentes, alimentação, ligações, caixa e proteções |

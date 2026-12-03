@@ -60,6 +60,8 @@ Formato: uma seção por versão, da mais nova para a mais antiga.
 - Painel com períodos (dia, semana, mês, tudo), linhas curvas, cores do SABIÁ e previsão do tempo (Open-Meteo).
 - Painel na web direto do Drive (`tools/painel-drive/`), por um Apps Script separado com acesso só do dono.
 
+- Tutorial do zero em `docs/tutorial.md`.
+
 ### Corrigido
 - Envio ao Drive falhava com código -11 ou 400 na confirmação: o redirecionamento passa a ser seguido com um pedido limpo, e a espera sobe para 45 s.
 - Eventos do começo do boot (como "Controlador ligado") eram gravados como 00:00.
