@@ -339,7 +339,7 @@ const char* validarConfig(JsonVariantConst c) {
 
   JsonVariantConst registro = c["registro"];
   if (!inteiro(registro["diasNoCartao"], 1, 60, n)) return "Registro: dias no cartão fora da faixa (1 a 60)";
-  if (!inteiro(registro["envioHoras"], 1, 168, n)) return "Registro: intervalo de envio fora da faixa (1 a 168 h)";
+  if (!decimal(registro["envioHoras"], 0.1f, 168.0f)) return "Registro: intervalo de envio fora da faixa (0,1 a 168 h)";
   if (!registro["drive"].is<bool>() || !texto(registro["driveUrl"], 0, TAMANHO_URL - 1)) return "Registro: endereço do Apps Script longo demais";
   if (registro["drive"].as<bool>() && strncmp(registro["driveUrl"].as<const char*>(), "https://", 8) != 0)
     return "Registro: para enviar ao Drive, informe o endereço do Apps Script (começa com https://)";
@@ -414,8 +414,8 @@ void lerAjustes(JsonVariantConst c, Ajustes& a) {
   a.drive = c["registro"]["drive"] | false;
   snprintf(a.driveUrl, sizeof(a.driveUrl), "%s", c["registro"]["driveUrl"] | "");
   if (strncmp(a.driveUrl, "https://", 8) != 0) a.drive = false;
-  a.envioHoras = c["registro"]["envioHoras"] | 24;
-  if (a.envioHoras < 1) a.envioHoras = 1;
+  a.envioHoras = c["registro"]["envioHoras"] | 24.0f;
+  if (a.envioHoras < 0.1f) a.envioHoras = 0.1f;
   a.diasNoCartao = c["registro"]["diasNoCartao"] | 7;
   if (a.diasNoCartao < 1) a.diasNoCartao = 1;
   if (a.diasNoCartao > 60) a.diasNoCartao = 60;

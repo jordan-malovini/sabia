@@ -248,6 +248,7 @@ void registroTick(const DadosTela& d, uint32_t pulsosChuva) {
   uint16_t minuto = static_cast<uint16_t>(d.hora * 60 + d.minuto);
   if (!diaAberto) {
     abrirDia(dia, minuto);
+    ultimoMinuto = minuto;  // os eventos do boot saem com a hora certa, não 00:00
     for (uint8_t i = 0; i < nEventosPendentes; i++) registrarEvento(eventosPendentes[i]);
     nEventosPendentes = 0;
   } else if (dia != hoje.dia()) {

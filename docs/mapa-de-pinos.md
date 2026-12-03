@@ -11,6 +11,7 @@ Válido para módulos com PSRAM octal (série R8, como o N16R8).
 | Pluviômetro (reed) | 14 | Interrupção, com pull-up e filtro |
 | Encoder (A, B, botão) | 1, 2, 42 | Capacitor de 100 nF em cada pino |
 | Cartão SD (CS, SCK, MISO, MOSI) | 38, 39, 40, 41 | Barramento SPI separado do display |
+| LED RGB da própria placa | 48 | Indica o estado do sistema |
 | Livres | 13 | Reservados para anemômetro e sensor de fluxo |
 
 ## Pinos evitados

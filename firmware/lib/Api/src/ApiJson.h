@@ -59,7 +59,7 @@ struct Ajustes {
   // Envio ao Google Drive
   bool drive = false;
   char driveUrl[TAMANHO_URL] = "";
-  uint16_t envioHoras = 24;
+  float envioHoras = 24.0f;
 
   Ajustes();
 };

@@ -12,7 +12,8 @@ Se `/api/estado` não responder, a página entra em **modo demonstração** e si
 
 - Ler (`GET`) é livre. Quem está na rede vê o painel.
 - Alterar (`POST`, `PUT`, `DELETE`) exige sessão. Sem ela, a resposta é **401** e a página pede a senha.
-- A sessão é um cookie `HttpOnly` e `SameSite=Strict` criado pelo `POST /api/sessao`, que expira depois de `seguranca.sessaoMin` sem uso. Até 4 aparelhos ao mesmo tempo.
+- A sessão é um cookie `HttpOnly` e `SameSite=Strict` criado pelo `POST /api/sessao`, que dura 1 ano. As sessões abertas ficam em até 4 vagas, e a vaga é liberada depois de `seguranca.sessaoMin` sem uso.
+- O aparelho fica lembrado (até 6, guardando só o hash SHA-256 do token na NVS): o cookie reabre a sessão sem pedir a senha, mesmo depois de reiniciar. "Sair" esquece o aparelho; trocar a senha esquece todos.
 - A senha da página fica gravada só como hash com sal. Depois de uma senha errada, o controlador recusa novas tentativas por 2 s (`429`).
 - De fábrica a senha é `sabia1234` (ou a do `secrets.h`). Enquanto ela não for trocada, o estado traz `sessao.senhaPadrao: true` e a página avisa.
 
@@ -86,6 +87,7 @@ Se `/api/estado` não responder, a página entra em **modo demonstração** e si
 | `acertarHora` | `hora` (`AAAA-MM-DDTHH:MM:SS`, hora local) | Acerta o RTC pela hora do aparelho que abriu a página. |
 | `retomar` | | Durante a espera depois de uma queda de energia: retoma a rega agora. |
 | `cancelarRetomada` | | Durante a espera: desiste de retomar a rega. |
+| `enviarDrive` | | Envia ao Drive o registro de hoje até o momento, sem marcar o dia como enviado. O resultado aparece nos eventos. Precisa do envio ligado e do Wi-Fi da casa. |
 | `reiniciar` | | Reinicia o ESP. A rega em andamento volta depois da espera, se a retomada estiver ligada (RF13). |
 
 Resposta: `200 {"ok": true}`, ou `400` com o motivo em texto (por exemplo, "Esse setor já está na fila"). A página mostra esse texto.
@@ -135,6 +137,7 @@ Regras:
   - `ajustePct`: de 5 a 200. O tempo de cada setor é `minutos × ajustePct / 100`, calculado em segundos e cortado no `tempoMaxMin` do setor.
 - `dias` começa no domingo (índice 0).
 - `duracaoMin` do setor é a duração padrão para ligar na mão e para o ciclo de teste. Os tempos da agenda ficam nos programas.
+- `registro.envioHoras`: de 0,1 a 168, aceita fração (0,1 h = 6 min).
 - `retomada`: ver `docs/decisoes/2026-11-13-retomada-apos-queda-de-energia.md`.
 - **Senhas nunca saem do ESP.** No `GET`, `rede.wifiSenha` e `rede.apSenha` voltam vazias. No `PUT`, uma senha vazia significa "manter a atual".
 - Para trocar a senha da página, o `PUT` traz `seguranca.novaSenha`. Esse campo não é guardado como texto e não volta no `GET`.

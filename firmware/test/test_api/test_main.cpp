@@ -234,7 +234,7 @@ void test_ler_ajustes() {
   TEST_ASSERT_TRUE(a.chuvaAdiarMm == 8);
   TEST_ASSERT_TRUE(a.drive);
   TEST_ASSERT_EQUAL_STRING("https://script.google.com/macros/s/abc/exec", a.driveUrl);
-  TEST_ASSERT_EQUAL_UINT16(6, a.envioHoras);
+  TEST_ASSERT_EQUAL_FLOAT(6.0f, a.envioHoras);
   doc["registro"]["driveUrl"] = "";  // Drive ligado sem endereço não passa
   TEST_ASSERT_NOT_NULL(validarConfig(doc.as<JsonVariantConst>()));
   doc["registro"]["drive"] = false;

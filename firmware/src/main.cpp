@@ -606,6 +606,7 @@ void loop() {
   if (sensoresTick(agora)) registroLeitura(sensoresLeitura());
   registroTick(lerDados(), pulsosChuva);
   acompanharRegas(agora);
+  ledTick(agora, controlador.setorAtivo() != 0);
 
   DadosTela dados = lerDados();
   if (dados.temHora) agenda.tick(dados.agora);  // sem relógio, a agenda não roda

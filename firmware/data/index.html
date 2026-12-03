@@ -1070,12 +1070,13 @@ function htmlAjustes() {
       ${campoNumero("registro.diasNoCartao", "Dias guardados no cartão", "dias", 'min="1" max="60" step="1"')}
       ${campoInterruptor("registro.drive", "Enviar ao Google Drive")}
       ${campoTexto("registro.driveUrl", "Endereço do Apps Script", "text", "", 'placeholder="https://script.google.com/macros/s/…/exec"')}
-      ${campoNumero("registro.envioHoras", "Enviar a cada", "horas", 'min="1" max="168" step="1"')}`),
+      ${campoNumero("registro.envioHoras", "Enviar a cada", "horas", 'min="0.1" max="168" step="0.1"', "0,1 hora são 6 minutos. Vale para os dias já encerrados.")}
+      <div class="campo"><button class="chip" id="btnEnviarDrive" type="button">Enviar agora</button><p class="ajuda">Salve antes. Envia também o registro de hoje até o momento. O resultado aparece nos eventos.</p></div>`),
     grupo("Display e encoder", "interface na caixa", `
       ${campoNumero("display.luzSegundos", "Tela apaga depois de", "s", 'min="0" max="600" step="5"', "0 deixa sempre acesa. O primeiro toque no botão só acende a tela. No ST7920, a luz de fundo fica acesa até ganhar um pino próprio.")}
       ${campoInterruptor("display.travarComandos", "Travar comandos no display", "O display só mostra informações; ligar e parar ficam só pela página.")}`),
     grupo("Segurança", "senha e sessão", `
-      ${campoNumero("seguranca.sessaoMin", "Sair sozinho depois de", "min", 'min="5" max="1440" step="5"')}
+      <p class="ajuda">Este aparelho fica lembrado depois de entrar. Toque em "Sair" para esquecê-lo. Trocar a senha esquece todos.</p>
       <div class="campo"><label for="novaSenha">Nova senha da página</label><input type="password" id="novaSenha" autocomplete="new-password" minlength="6">
         <p class="ajuda">Mínimo de 6 caracteres. Em branco mantém a atual.</p></div>`),
     grupo("Sistema", "versão, backup e reinício", `
@@ -1268,6 +1269,7 @@ document.addEventListener("click", ev => {
   else if (b.id === "chipSessao") { if (estadoApp.logado) api.sair().then(() => { estadoApp.logado = false; atualizar(); preencherSeAjustes(); toast("Você saiu"); }); else abrirEntrar(); }
   else if (b.id === "btnEntrarOk") entrar();
   else if (b.id === "btnSalvar") salvar();
+  else if (b.id === "btnEnviarDrive") { if (exigirLogin()) enviar({ acao: "enviarDrive" }, "Envio pedido. Veja os eventos."); }
   else if (b.id === "btnDescartar") { estadoApp.sujo = false; estadoApp.rascunho = structuredClone(estadoApp.config); $("#novaSenha").value = ""; preencherAjustes(); $("#barraSalvar").classList.add("oculto"); }
   else if (b.dataset.passo) { const i = $("#dlgLigarMin"); i.value = Math.max(1, Math.min(Number(i.max) || 240, (Number(i.value) || 0) + Number(b.dataset.passo))); }
   else if (b.closest("#periodos")) { estadoApp.periodo = b.dataset.p; desenharHistorico(); }

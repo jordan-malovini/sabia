@@ -153,6 +153,8 @@ bool sensoresTick(uint32_t agoraMs) {
 
 const Leitura& sensoresLeitura() { return ultima; }
 
+bool sensoresTemLuz() { return temVeml; }
+
 const char* sensoresNomeClima() {
   if (!temBme) return nullptr;
   return chip == ChipClima::Bme280 ? "BME280" : chip == ChipClima::Bmp280 ? "BMP280" : nullptr;

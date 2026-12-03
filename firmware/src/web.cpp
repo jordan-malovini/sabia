@@ -248,6 +248,14 @@ struct Sessao {
   uint32_t ultimoUsoMs = 0;
 };
 static Sessao sessoes[MAX_SESSOES];
+
+// Aparelhos lembrados: só o hash do token fica na memória permanente.
+constexpr uint8_t MAX_LEMBRADOS = 6;
+struct Lembrados {
+  uint8_t proximo = 0;
+  uint8_t hash[MAX_LEMBRADOS][32] = {};
+};
+static Lembrados lembrados;
 static uint32_t ultimaFalhaMs = 0;
 static bool houveFalha = false;
 
@@ -281,7 +289,28 @@ static bool senhaConfere(const char* senha) {
   return iguais(gravado, calculado, TAMANHO_HASH);
 }
 
+static void hashToken(const String& token, uint8_t saida[32]) {
+  mbedtls_md(mbedtls_md_info_from_type(MBEDTLS_MD_SHA256), reinterpret_cast<const uint8_t*>(token.c_str()), token.length(), saida);
+}
+
+static int acharLembrado(const String& token) {
+  if (token.length() != TAMANHO_TOKEN) return -1;
+  uint8_t h[32];
+  hashToken(token, h);
+  for (uint8_t i = 0; i < MAX_LEMBRADOS; i++)
+    if (iguais(h, lembrados.hash[i], 32)) return i;
+  return -1;
+}
+
+static void salvarLembrados() { memoria.putBytes("lembrados", &lembrados, sizeof(lembrados)); }
+
+static void esquecerAparelhos() {
+  lembrados = Lembrados();
+  memoria.remove("lembrados");
+}
+
 static void gravarSenha(const char* senha) {
+  esquecerAparelhos();  // senha nova: todos precisam entrar de novo
   uint8_t sal[TAMANHO_SAL], hash[TAMANHO_HASH];
   esp_fill_random(sal, TAMANHO_SAL);
   calcularHash(sal, senha, hash);
@@ -292,6 +321,7 @@ static void gravarSenha(const char* senha) {
 void webRestaurarSenhaPadrao() {
   memoria.remove("senhaSal");
   memoria.remove("senhaHash");
+  esquecerAparelhos();
   for (Sessao& s : sessoes) s.usada = false;
 }
 
@@ -318,6 +348,15 @@ static Sessao* sessaoAtual() {
         iguais(reinterpret_cast<const uint8_t*>(token.c_str()), reinterpret_cast<const uint8_t*>(s.token), TAMANHO_TOKEN)) {
       achada = &s;
     }
+  }
+  if (achada == nullptr && acharLembrado(token) >= 0) {  // aparelho lembrado: reabre a sessão
+    achada = &sessoes[0];
+    for (Sessao& s : sessoes) {
+      if (!s.usada) { achada = &s; break; }
+      if (millis() - s.ultimoUsoMs > millis() - achada->ultimoUsoMs) achada = &s;
+    }
+    snprintf(achada->token, sizeof(achada->token), "%s", token.c_str());
+    achada->usada = true;
   }
   if (achada != nullptr) achada->ultimoUsoMs = millis();
   return achada;
@@ -385,13 +424,21 @@ static void tratarEntrar() {
   livre->usada = true;
   livre->ultimoUsoMs = millis();
 
-  servidor.sendHeader("Set-Cookie", String("sabia=") + livre->token + "; Path=/; HttpOnly; SameSite=Strict");
+  hashToken(String(livre->token), lembrados.hash[lembrados.proximo]);
+  lembrados.proximo = (lembrados.proximo + 1) % MAX_LEMBRADOS;
+  salvarLembrados();
+  servidor.sendHeader("Set-Cookie", String("sabia=") + livre->token + "; Path=/; HttpOnly; SameSite=Strict; Max-Age=31536000");
   responderOk();
 }
 
 static void tratarSair() {
   Sessao* s = sessaoAtual();
   if (s != nullptr) s->usada = false;
+  int i = acharLembrado(tokenDoPedido());
+  if (i >= 0) {
+    memset(lembrados.hash[i], 0, 32);
+    salvarLembrados();
+  }
   servidor.sendHeader("Set-Cookie", "sabia=; Path=/; HttpOnly; SameSite=Strict; Max-Age=0");
   responderOk();
 }
@@ -523,6 +570,7 @@ static const char* executarComando(JsonVariantConst c) {
     if (setor < 1 || setor > NUM_SETORES) return "Setor inválido";
     return controlador.parar(static_cast<uint8_t>(setor)) ? nullptr : "Esse setor não está regando nem na fila";
   }
+  if (strcmp(acao, "enviarDrive") == 0) return drivePedirEnvio();
   if (strcmp(acao, "pular") == 0) {
     controlador.pular();
     return nullptr;
@@ -729,6 +777,7 @@ static void tratarPagina() {
 
 static void tarefaWeb(void*) {
   redeConfigurar();
+  if (memoria.getBytesLength("lembrados") == sizeof(lembrados)) memoria.getBytes("lembrados", &lembrados, sizeof(lembrados));
 
   static const char* cabecalhos[] = {"Cookie"};
   servidor.collectHeaders(cabecalhos, 1);

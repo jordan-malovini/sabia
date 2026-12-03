@@ -36,18 +36,21 @@ O projeto substitui um controlador antigo que só trabalhava em ciclo e exigia i
 
 ## Estado atual
 
-Projeto e esquema fechados, com os esboços da interface web prontos. Aguardando a chegada das peças. As pendências estão em [docs/requisitos.md](docs/requisitos.md#pendências-antes-de-montar).
+Em montagem na bancada. O firmware roda na placa, com relógio, sensor de clima, cartão SD, página web e envio ao Drive testados. Falta soldar os conversores de nível dos relés, definir a caixa e trocar o sensor de luz. As pendências estão em [docs/requisitos.md](docs/requisitos.md#pendências-antes-de-montar).
 
 ## Documentação
 
 | Documento | Conteúdo |
 | --- | --- |
+| [docs/tutorial.md](docs/tutorial.md) | **Comece aqui:** passo a passo do zero, LED e problemas comuns |
 | [docs/requisitos.md](docs/requisitos.md) | Objetivos, requisitos, escopo, limitações e roteiro |
 | [docs/arquitetura.md](docs/arquitetura.md) | Software, lógica de irrigação, interface e dados |
 | [docs/hardware.md](docs/hardware.md) | Componentes, alimentação, ligações, caixa e proteções |
 | [docs/caixa.md](docs/caixa.md) | Caixa impressa em 3D: leiaute, medidas, impressão e montagem |
 | [docs/mapa-de-pinos.md](docs/mapa-de-pinos.md) | GPIOs do ESP32-S3 e endereços I2C |
 | [docs/api.md](docs/api.md) | Comunicação entre a página web e o firmware |
+| [docs/drive.md](docs/drive.md) | Envio do registro ao Google Drive |
+| [tools/painel/](tools/painel/README.md) | Painel no computador a partir das planilhas |
 | [docs/decisoes/](docs/decisoes/) | Por que cada escolha foi feita (agenda por programas, por exemplo) |
 | [CHANGELOG.md](CHANGELOG.md) | Histórico de versões |
 
@@ -96,6 +99,8 @@ O BME280 e o VEML7700 não existem no Wokwi e ficam para a bancada.
 - **No Wokwi:** com a simulação rodando, abra `http://localhost:8180`.
 - **Sem placa:** abra `firmware/data/index.html` direto no navegador para ver em modo demonstração (dados simulados, qualquer senha).
 - Temperatura, umidade e luz aparecem quando os sensores estiverem ligados. A água no solo aparece depois de um dia completo com temperatura e com a latitude informada em Ajustes → Estação.
+
+**LED da placa:** piscada verde a cada 1 min = tudo certo; verde contínuo = regando; azul = enviando ao Drive; azul/vermelho = envio falhou; vermelho = sem relógio; amarelo = sem cartão; roxo = sem sensor de clima; branco = sem sensor de luz; ciano = sem Wi-Fi da casa. Com mais de um aviso, cada um aparece por 10 s.
 
 **Registro e histórico:** chuva, clima, regas e eventos são gravados num arquivo por dia, no cartão microSD ou, sem cartão, na memória do ESP. A página mostra hoje, 7 e 30 dias e baixa em CSV. Para mandar ao Google Drive, veja [docs/drive.md](docs/drive.md).
 
