@@ -38,13 +38,20 @@ void formatarDuracao(uint32_t s, char* saida, size_t tamanho) {
 // Encoder: passos por interrupção, botão por leitura com filtro
 // ---------------------------------------------------------------------------
 static volatile int32_t encPassos = 0;
-static volatile uint32_t encUltimoUs = 0;
+static volatile uint8_t encEstado = 0;
+static volatile int8_t encSub = 0;
+
+// Tabela de estados (quadratura): só conta transições válidas, então os pulsos
+// falsos do repique se anulam em vez de virar passos para o lado errado.
+static const int8_t ENC_TABELA[16] = {0, -1, 1, 0, 1, 0, 0, -1, -1, 0, 0, 1, 0, 1, -1, 0};
 
 static void IRAM_ATTR isrEncoder() {
-  uint32_t agora = micros();
-  if (agora - encUltimoUs < 2000) return;  // filtro de repique
-  encUltimoUs = agora;
-  encPassos += digitalRead(PINO_ENCODER_B) ? 1 : -1;
+  uint8_t ab = (digitalRead(PINO_ENCODER_A) << 1) | digitalRead(PINO_ENCODER_B);
+  encEstado = ((encEstado << 2) | ab) & 0x0F;
+  encSub += ENC_TABELA[encEstado];
+  // Um passo por clique: a cada 4 transições válidas (ciclo completo).
+  if (encSub >= 4) { encPassos++; encSub = 0; }
+  else if (encSub <= -4) { encPassos--; encSub = 0; }
 }
 
 static int32_t lerPassos() {
@@ -403,7 +410,9 @@ void interfaceIniciar() {
   pinMode(PINO_ENCODER_A, INPUT_PULLUP);
   pinMode(PINO_ENCODER_B, INPUT_PULLUP);
   pinMode(PINO_ENCODER_BOTAO, INPUT_PULLUP);
-  attachInterrupt(digitalPinToInterrupt(PINO_ENCODER_A), isrEncoder, FALLING);
+  encEstado = (digitalRead(PINO_ENCODER_A) << 1) | digitalRead(PINO_ENCODER_B);
+  attachInterrupt(digitalPinToInterrupt(PINO_ENCODER_A), isrEncoder, CHANGE);
+  attachInterrupt(digitalPinToInterrupt(PINO_ENCODER_B), isrEncoder, CHANGE);
 #ifndef SABIA_SIMULADOR
   SPI.begin(PINO_LCD_SCK, -1, PINO_LCD_MOSI, -1);  // barramento só do display (o cartão usa o HSPI)
   tela.setBusClock(CLOCK_TELA_HZ);
@@ -437,13 +446,16 @@ bool interfaceAtualizar(Controlador& c, Agenda& agenda, Retomada& retomada, cons
 
   // Tela apagada: o primeiro toque só acende, sem executar nada.
   if (apagada) {
-    if (!mexeu && !retomada.aguardando()) return false;
+    if (!mexeu && !retomada.aguardando() && c.setorAtivo() == 0) return false;
     tela.setPowerSave(0);
     apagada = false;
     ultimaAcaoMs = agoraMs;
     redesenhar = true;
     passos = 0;
     clique = Clique::Nenhum;
+  } else if (c.setorAtivo() != 0) {
+    // Regando: a tela fica acesa para dar para ver sem tocar em nada.
+    ultimaAcaoMs = agoraMs;
   } else if (apagarDepoisS > 0 && !retomada.aguardando() && telaAtual != Tela::Boot &&
              agoraMs - ultimaAcaoMs > static_cast<uint32_t>(apagarDepoisS) * 1000UL) {
     tela.setPowerSave(1);
