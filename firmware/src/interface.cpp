@@ -38,13 +38,20 @@ void formatarDuracao(uint32_t s, char* saida, size_t tamanho) {
 // Encoder: passos por interrupção, botão por leitura com filtro
 // ---------------------------------------------------------------------------
 static volatile int32_t encPassos = 0;
-static volatile uint32_t encUltimoUs = 0;
+static volatile uint8_t encEstado = 0;
+static volatile int8_t encSub = 0;
+
+// Tabela de estados (quadratura): só conta transições válidas, então os pulsos
+// falsos do repique se anulam em vez de virar passos para o lado errado.
+static const int8_t ENC_TABELA[16] = {0, -1, 1, 0, 1, 0, 0, -1, -1, 0, 0, 1, 0, 1, -1, 0};
 
 static void IRAM_ATTR isrEncoder() {
-  uint32_t agora = micros();
-  if (agora - encUltimoUs < 2000) return;  // filtro de repique
-  encUltimoUs = agora;
-  encPassos += digitalRead(PINO_ENCODER_B) ? 1 : -1;
+  uint8_t ab = (digitalRead(PINO_ENCODER_A) << 1) | digitalRead(PINO_ENCODER_B);
+  encEstado = ((encEstado << 2) | ab) & 0x0F;
+  encSub += ENC_TABELA[encEstado];
+  // Um passo por clique: a cada 4 transições válidas (ciclo completo).
+  if (encSub >= 4) { encPassos++; encSub = 0; }
+  else if (encSub <= -4) { encPassos--; encSub = 0; }
 }
 
 static int32_t lerPassos() {
@@ -89,9 +96,12 @@ static const uint8_t ITEM_CICLO = NUM_SETORES;
 static const uint8_t ITEM_PROGRAMA = NUM_SETORES + 1;  // um item por programa (A, B, C)
 static const uint8_t ITEM_PROGRAMAR = ITEM_PROGRAMA + NUM_PROGRAMAS;
 static const uint8_t ITEM_CHUVA = ITEM_PROGRAMAR + 1;
-static const uint8_t ITEM_PARAR = ITEM_PROGRAMAR + 2;
-static const uint8_t ITEM_VOLTAR = ITEM_PROGRAMAR + 3;
-static const uint8_t NUM_ITENS = ITEM_PROGRAMAR + 4;
+static const uint8_t ITEM_PAUSAR = ITEM_PROGRAMAR + 2;  // "Pausar rega" ou "Retomar rega"
+static const uint8_t ITEM_PULAR = ITEM_PROGRAMAR + 3;
+static const uint8_t ITEM_PARAR = ITEM_PROGRAMAR + 4;
+static const uint8_t ITEM_VOLTAR = ITEM_PROGRAMAR + 5;
+static const uint8_t NUM_ITENS = ITEM_PROGRAMAR + 6;
+static bool regaPausada = false;  // atualizado a cada volta, para o texto do menu
 
 // Itens do menu de um programa
 enum : uint8_t { PM_ATIVO, PM_HORARIOS, PM_DIAS, PM_TEMPOS, PM_AJUSTE, PM_INICIAR, PM_VOLTAR, PM_TOTAL };
@@ -215,6 +225,8 @@ static void itemPrincipal(uint8_t item, char* saida, size_t tamanho, const Agend
   else if (item < ITEM_PROGRAMAR) snprintf(saida, tamanho, "Programa %c agora", 'A' + (item - ITEM_PROGRAMA));
   else if (item == ITEM_PROGRAMAR) strlcpy(saida, "Programar agenda", tamanho);
   else if (item == ITEM_CHUVA) strlcpy(saida, "Pausa por chuva", tamanho);
+  else if (item == ITEM_PAUSAR) strlcpy(saida, regaPausada ? "Retomar rega" : "Pausar rega", tamanho);
+  else if (item == ITEM_PULAR) strlcpy(saida, "Pular setor", tamanho);
   else if (item == ITEM_PARAR) strlcpy(saida, "Parar tudo", tamanho);
   else strlcpy(saida, "Voltar", tamanho);
 }
@@ -323,6 +335,7 @@ static void desenharEstado(Controlador& c, Agenda& agenda, const DadosTela& d, u
       snprintf(linha, sizeof(linha), "trocando para o %u", c.proximoSetor());
     } else {
       const char* fase = c.estado() == Estado::Regando ? "regando"
+                       : c.estado() == Estado::Pausado ? "pausado"
                        : c.estado() == Estado::AbrindoValvula ? "abrindo" : "fechando";
       if (r >= 3600) snprintf(linha, sizeof(linha), "%s %lu:%02lu:%02lu", fase, static_cast<unsigned long>(r / 3600),
                               static_cast<unsigned long>(r % 3600 / 60), static_cast<unsigned long>(r % 60));
@@ -403,7 +416,9 @@ void interfaceIniciar() {
   pinMode(PINO_ENCODER_A, INPUT_PULLUP);
   pinMode(PINO_ENCODER_B, INPUT_PULLUP);
   pinMode(PINO_ENCODER_BOTAO, INPUT_PULLUP);
-  attachInterrupt(digitalPinToInterrupt(PINO_ENCODER_A), isrEncoder, FALLING);
+  encEstado = (digitalRead(PINO_ENCODER_A) << 1) | digitalRead(PINO_ENCODER_B);
+  attachInterrupt(digitalPinToInterrupt(PINO_ENCODER_A), isrEncoder, CHANGE);
+  attachInterrupt(digitalPinToInterrupt(PINO_ENCODER_B), isrEncoder, CHANGE);
 #ifndef SABIA_SIMULADOR
   SPI.begin(PINO_LCD_SCK, -1, PINO_LCD_MOSI, -1);  // barramento só do display (o cartão usa o HSPI)
   tela.setBusClock(CLOCK_TELA_HZ);
@@ -431,19 +446,23 @@ void interfaceOpcoes(uint16_t apagarS, bool travarComandos) {
 
 bool interfaceAtualizar(Controlador& c, Agenda& agenda, Retomada& retomada, const DadosTela& d, uint32_t agoraMs) {
   bool agendaMudou = false;
+  regaPausada = c.pausado();
   int32_t passos = lerPassos();
   Clique clique = lerBotao(agoraMs);
   bool mexeu = passos != 0 || clique != Clique::Nenhum;
 
   // Tela apagada: o primeiro toque só acende, sem executar nada.
   if (apagada) {
-    if (!mexeu && !retomada.aguardando()) return false;
+    if (!mexeu && !retomada.aguardando() && c.setorAtivo() == 0) return false;
     tela.setPowerSave(0);
     apagada = false;
     ultimaAcaoMs = agoraMs;
     redesenhar = true;
     passos = 0;
     clique = Clique::Nenhum;
+  } else if (c.setorAtivo() != 0) {
+    // Regando: a tela fica acesa para dar para ver sem tocar em nada.
+    ultimaAcaoMs = agoraMs;
   } else if (apagarDepoisS > 0 && !retomada.aguardando() && telaAtual != Tela::Boot &&
              agoraMs - ultimaAcaoMs > static_cast<uint32_t>(apagarDepoisS) * 1000UL) {
     tela.setPowerSave(1);
@@ -486,6 +505,24 @@ bool interfaceAtualizar(Controlador& c, Agenda& agenda, Retomada& retomada, cons
     case Tela::Menu:
       girar(itemMenu, passos, NUM_ITENS);
       if (longo || (curto && itemMenu == ITEM_VOLTAR)) {
+        telaAtual = Tela::Estado;
+      } else if (curto && itemMenu == ITEM_PAUSAR) {
+        if (c.pausado()) {
+          c.retomar();
+          avisar("Retomando a rega", agoraMs);
+        } else if (c.pausar()) {
+          avisar("Rega pausada", agoraMs);
+        } else {
+          avisar("Nada regando agora", agoraMs);
+        }
+        telaAtual = Tela::Estado;
+      } else if (curto && itemMenu == ITEM_PULAR) {
+        if (c.setorAtivo() != 0) {
+          c.pular();
+          avisar("Pulando o setor", agoraMs);
+        } else {
+          avisar("Nada regando agora", agoraMs);
+        }
         telaAtual = Tela::Estado;
       } else if (curto && itemMenu == ITEM_PARAR) {
         c.pararTudo();
