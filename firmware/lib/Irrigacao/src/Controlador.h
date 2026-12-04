@@ -46,6 +46,7 @@ enum class Estado : uint8_t {
   Trocando,         // válvula atual e a próxima abertas, bomba ligada
   FechandoValvula,  // bomba desligada, esperando para fechar a válvula
   Pausa,            // tudo desligado, intervalo antes de religar a bomba
+  Pausado,          // rega pausada pelo usuário: bomba desligada, válvula aberta, tempo parado
 };
 
 enum class Resultado : uint8_t {
@@ -84,6 +85,9 @@ class Controlador {
   void pular();                 // encerra o setor atual e segue a fila (sem desligar a bomba)
   bool parar(uint8_t setor);    // encerra ou tira da fila um setor
   void pararTudo();             // esvazia a fila e encerra o setor atual
+  bool pausar();                // desliga a bomba e congela o tempo do setor atual
+  bool retomar();               // religa o setor pausado com o tempo que faltava
+  bool pausado() const { return estado_ == Estado::Pausado; }
 
   // Avança a máquina de estados. Chamar sempre no loop, com millis().
   void tick(uint32_t agoraMs);

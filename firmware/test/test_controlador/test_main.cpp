@@ -347,6 +347,59 @@ void test_restante() {
   TEST_ASSERT_EQUAL(20, c.restanteS());
 }
 
+void test_pausar_e_retomar() {
+  SaidasFalsas s;
+  Controlador c(s, configTeste());
+  c.iniciar();
+  c.pedir(2, 60);
+  c.pedir(5, 30);
+  c.tick(agora);
+  avancar(c, 2000);
+  avancar(c, 20000);  // 20 s regando: faltam 40
+  TEST_ASSERT_TRUE(c.pausar());
+  TEST_ASSERT_EQUAL(Estado::Pausado, c.estado());
+  TEST_ASSERT_FALSE(s.bombaLigada);
+  TEST_ASSERT_TRUE(s.valvulas[2]);
+  TEST_ASSERT_EQUAL_UINT32(40, c.restanteS());
+
+  avancar(c, 120000);  // pausado não anda o tempo nem chama o próximo
+  TEST_ASSERT_EQUAL(Estado::Pausado, c.estado());
+  TEST_ASSERT_EQUAL_UINT32(40, c.restanteS());
+  TEST_ASSERT_FALSE(c.pausar());
+
+  TEST_ASSERT_TRUE(c.retomar());
+  avancar(c, 2000);
+  TEST_ASSERT_TRUE(s.bombaLigada);
+  TEST_ASSERT_EQUAL(Estado::Regando, c.estado());
+  avancar(c, 39000);
+  TEST_ASSERT_EQUAL(2, c.setorAtivo());
+  avancar(c, 3000);
+  TEST_ASSERT_EQUAL(5, c.setorAtivo());  // seguiu a fila
+}
+
+void test_pular_e_parar_com_rega_pausada() {
+  SaidasFalsas s;
+  Controlador c(s, configTeste());
+  c.iniciar();
+  c.pedir(1, 60);
+  c.pedir(4, 60);
+  c.tick(agora);
+  avancar(c, 5000);
+  c.pausar();
+  c.pular();
+  avancar(c, 1100);
+  TEST_ASSERT_FALSE(s.valvulas[1]);
+  avancar(c, 3100);
+  TEST_ASSERT_EQUAL(4, c.setorAtivo());
+
+  avancar(c, 5000);
+  c.pausar();
+  c.pararTudo();
+  avancar(c, 5000);
+  TEST_ASSERT_EQUAL(Estado::Ocioso, c.estado());
+  TEST_ASSERT_EQUAL(0, s.abertas());
+}
+
 int main(int, char**) {
   UNITY_BEGIN();
   RUN_TEST(test_sequencia_valvula_bomba);
@@ -366,5 +419,7 @@ int main(int, char**) {
   RUN_TEST(test_ciclo_pula_setores_zerados);
   RUN_TEST(test_millis_estourando);
   RUN_TEST(test_restante);
+  RUN_TEST(test_pausar_e_retomar);
+  RUN_TEST(test_pular_e_parar_com_rega_pausada);
   return UNITY_END();
 }

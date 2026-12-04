@@ -96,9 +96,12 @@ static const uint8_t ITEM_CICLO = NUM_SETORES;
 static const uint8_t ITEM_PROGRAMA = NUM_SETORES + 1;  // um item por programa (A, B, C)
 static const uint8_t ITEM_PROGRAMAR = ITEM_PROGRAMA + NUM_PROGRAMAS;
 static const uint8_t ITEM_CHUVA = ITEM_PROGRAMAR + 1;
-static const uint8_t ITEM_PARAR = ITEM_PROGRAMAR + 2;
-static const uint8_t ITEM_VOLTAR = ITEM_PROGRAMAR + 3;
-static const uint8_t NUM_ITENS = ITEM_PROGRAMAR + 4;
+static const uint8_t ITEM_PAUSAR = ITEM_PROGRAMAR + 2;  // "Pausar rega" ou "Retomar rega"
+static const uint8_t ITEM_PULAR = ITEM_PROGRAMAR + 3;
+static const uint8_t ITEM_PARAR = ITEM_PROGRAMAR + 4;
+static const uint8_t ITEM_VOLTAR = ITEM_PROGRAMAR + 5;
+static const uint8_t NUM_ITENS = ITEM_PROGRAMAR + 6;
+static bool regaPausada = false;  // atualizado a cada volta, para o texto do menu
 
 // Itens do menu de um programa
 enum : uint8_t { PM_ATIVO, PM_HORARIOS, PM_DIAS, PM_TEMPOS, PM_AJUSTE, PM_INICIAR, PM_VOLTAR, PM_TOTAL };
@@ -222,6 +225,8 @@ static void itemPrincipal(uint8_t item, char* saida, size_t tamanho, const Agend
   else if (item < ITEM_PROGRAMAR) snprintf(saida, tamanho, "Programa %c agora", 'A' + (item - ITEM_PROGRAMA));
   else if (item == ITEM_PROGRAMAR) strlcpy(saida, "Programar agenda", tamanho);
   else if (item == ITEM_CHUVA) strlcpy(saida, "Pausa por chuva", tamanho);
+  else if (item == ITEM_PAUSAR) strlcpy(saida, regaPausada ? "Retomar rega" : "Pausar rega", tamanho);
+  else if (item == ITEM_PULAR) strlcpy(saida, "Pular setor", tamanho);
   else if (item == ITEM_PARAR) strlcpy(saida, "Parar tudo", tamanho);
   else strlcpy(saida, "Voltar", tamanho);
 }
@@ -330,6 +335,7 @@ static void desenharEstado(Controlador& c, Agenda& agenda, const DadosTela& d, u
       snprintf(linha, sizeof(linha), "trocando para o %u", c.proximoSetor());
     } else {
       const char* fase = c.estado() == Estado::Regando ? "regando"
+                       : c.estado() == Estado::Pausado ? "pausado"
                        : c.estado() == Estado::AbrindoValvula ? "abrindo" : "fechando";
       if (r >= 3600) snprintf(linha, sizeof(linha), "%s %lu:%02lu:%02lu", fase, static_cast<unsigned long>(r / 3600),
                               static_cast<unsigned long>(r % 3600 / 60), static_cast<unsigned long>(r % 60));
@@ -440,6 +446,7 @@ void interfaceOpcoes(uint16_t apagarS, bool travarComandos) {
 
 bool interfaceAtualizar(Controlador& c, Agenda& agenda, Retomada& retomada, const DadosTela& d, uint32_t agoraMs) {
   bool agendaMudou = false;
+  regaPausada = c.pausado();
   int32_t passos = lerPassos();
   Clique clique = lerBotao(agoraMs);
   bool mexeu = passos != 0 || clique != Clique::Nenhum;
@@ -498,6 +505,24 @@ bool interfaceAtualizar(Controlador& c, Agenda& agenda, Retomada& retomada, cons
     case Tela::Menu:
       girar(itemMenu, passos, NUM_ITENS);
       if (longo || (curto && itemMenu == ITEM_VOLTAR)) {
+        telaAtual = Tela::Estado;
+      } else if (curto && itemMenu == ITEM_PAUSAR) {
+        if (c.pausado()) {
+          c.retomar();
+          avisar("Retomando a rega", agoraMs);
+        } else if (c.pausar()) {
+          avisar("Rega pausada", agoraMs);
+        } else {
+          avisar("Nada regando agora", agoraMs);
+        }
+        telaAtual = Tela::Estado;
+      } else if (curto && itemMenu == ITEM_PULAR) {
+        if (c.setorAtivo() != 0) {
+          c.pular();
+          avisar("Pulando o setor", agoraMs);
+        } else {
+          avisar("Nada regando agora", agoraMs);
+        }
         telaAtual = Tela::Estado;
       } else if (curto && itemMenu == ITEM_PARAR) {
         c.pararTudo();

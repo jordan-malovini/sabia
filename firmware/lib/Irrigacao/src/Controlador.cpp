@@ -71,6 +71,21 @@ void Controlador::pararTudo() {
   }
 }
 
+bool Controlador::pausar() {
+  if (estado_ != Estado::Regando || encerrar_) return false;
+  atual_.duracaoS = restanteS();
+  saidas_.bomba(false);
+  mudar(Estado::Pausado, ultimoTickMs_);
+  return true;
+}
+
+bool Controlador::retomar() {
+  if (estado_ != Estado::Pausado) return false;
+  // A válvula continua aberta: espera o atraso normal e religa a bomba.
+  mudar(Estado::AbrindoValvula, ultimoTickMs_);
+  return true;
+}
+
 void Controlador::tick(uint32_t agoraMs) {
   ultimoTickMs_ = agoraMs;
 
@@ -130,6 +145,11 @@ void Controlador::tick(uint32_t agoraMs) {
       }
       break;
 
+    case Estado::Pausado:
+      // Pular ou parar com a rega pausada: a bomba já está desligada, só fecha a válvula.
+      if (encerrar_) mudar(Estado::FechandoValvula, agoraMs);
+      break;
+
     case Estado::Pausa:
       if (decorrido(agoraMs) >= config_.pausaEntreSetoresMs) {
         mudar(Estado::Ocioso, agoraMs);
@@ -142,6 +162,7 @@ void Controlador::tick(uint32_t agoraMs) {
 uint32_t Controlador::restanteS() const {
   switch (estado_) {
     case Estado::AbrindoValvula:
+    case Estado::Pausado:
       return atual_.duracaoS;
     case Estado::Regando: {
       uint32_t passadoS = decorrido(ultimoTickMs_) / 1000UL;
@@ -190,6 +211,7 @@ const char* nomeEstado(Estado estado) {
     case Estado::Trocando: return "trocando de setor";
     case Estado::FechandoValvula: return "fechando valvula";
     case Estado::Pausa: return "pausa";
+    case Estado::Pausado: return "pausado";
   }
   return "?";
 }
