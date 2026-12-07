@@ -383,7 +383,9 @@ function configPadrao() {
     balancoHidrico: true, adiarPorChuva: true, chuvaAdiarMm: 5,
     bomba: { usar: true, atrasoLigarS: 2, atrasoFecharS: 1, sobreposicaoS: 2, pausaEntreSetoresS: 3 },
     setores,
-    estacao: { mmPorBasculada: 0.2, chuvaEfetivaMinMm: 2, capacidadeSoloMm: 40, latitude: null, ajusteTempC: 0, climaIntervaloMin: 10 },
+    estacao: { mmPorBasculada: 0.2, chuvaEfetivaMinMm: 2, capacidadeSoloMm: 40, latitude: null, longitude: null, ajusteTempC: 0, climaIntervaloMin: 10 },
+    previsao: { vento: { ativo: false, limiteMs: 4, usarRajada: false, esperaMaxMin: 120, esperaExtraMaxMin: 180 }, chuva: { ativo: false, mm: 5, horas: 12, probPct: 70 } },
+    anemometro: { ativo: false, msPorHz: 0.667 },
     relogio: { ntp: true, fuso: "America/Sao_Paulo" },
     rede: { wifiNome: "", wifiSenha: "", apNome: "SABIA", apSenha: "", apSempre: false },
     registro: { drive: false, driveUrl: "", envioHoras: 24, diasNoCartao: 7 },
@@ -490,7 +492,8 @@ const demo = {
       fila: this.fila.map(p => ({ ...p })),
       proximaRega: prox ? { programa: LETRAS[prox.programa], hora: prox.hora, quando: rotuloDia(prox.dias) } : null,
       pausaChuvaDias: this.pausaAte && this.pausaAte > agora ? Math.ceil((this.pausaAte - meiaNoite(agora)) / 86400000) : 0,
-      clima: { chuvaHojeMm: 4.2, chuvaMesMm: 86, tempC: 27.5, tempMaxC: 31.2, tempMinC: 21.4, umidadePct: 64, pressaoHpa: 1011.2, lux: 54321, et0HojeMm: 4.6 },
+      clima: { chuvaHojeMm: 4.2, chuvaMesMm: 86, tempC: 27.5, tempMaxC: 31.2, tempMinC: 21.4, umidadePct: 64, pressaoHpa: 1011.2, lux: 54321, et0HojeMm: 4.6, ventoMs: 2.8, rajadaMs: 5.1, ventoFonte: "previsao" },
+      vento: { ativo: false, fase: "livre", esperando: false, restanteMin: 0, limiteMs: 4 },
       setores: this.config.setores.map((s, i) => {
         const px = proximoInicio(this.config, agora, i, this.pausaAte);
         return {
@@ -699,6 +702,8 @@ function abrirStatus() {
       : s.drive.ultimoEnvio ? `enviado até ${s.drive.ultimoEnvio.split("-").reverse().join("/")}` : "ligado, ainda sem envio"],
     ["Balanço hídrico", e.balancoAtivo ? "ajustando as regas" : estadoApp.config?.balancoHidrico ? "esperando um dia completo de temperatura e a latitude" : "desligado"],
     ["Relógio (RTC)", !s.rtc ? "sem resposta" : s.rtcSemBateria ? "parou numa queda de energia: troque a bateria (CR2032) e acerte a hora" : "ok"],
+    ["Previsão do tempo", !s.previsao?.ativa ? "desligada (ou sem latitude e longitude)" : s.previsao.erro ? `falhou: ${s.previsao.erro}` : s.previsao.idadeMin == null ? "esperando a primeira consulta" : `atualizada há ${s.previsao.idadeMin} min`],
+    ["Anemômetro", s.anemometro ? (e.clima.ventoFonte === "anemometro" ? `ok · ${num(e.clima.ventoMs)} m/s` : "ligado, esperando pulsos") : "desligado"],
     ["Ligado há", `${dias} d ${horas} h`],
     ["Firmware", e.versao],
   ];
@@ -715,7 +720,7 @@ function abrirEntrar() {
 /* ---------------------------------------------------------------------
    Painel
    --------------------------------------------------------------------- */
-const FASES = { abrindo: "Abrindo válvula", regando: "Regando agora", fechando: "Fechando válvula", pausa: "Pausa entre setores", trocando: "Trocando de setor" };
+const FASES = { abrindo: "Abrindo válvula", regando: "Regando agora", fechando: "Fechando válvula", pausa: "Pausa entre setores", trocando: "Trocando de setor", pausado: "Rega pausada" };
 const nomeSetor = n => (estadoApp.config?.setores[n - 1]?.nome) || `Setor ${n}`;
 const tipoSetor = n => (estadoApp.config?.setores[n - 1]?.tipo === "aspersao" ? "Aspersão" : "Gotejo");
 
@@ -740,6 +745,12 @@ function desenharDestaque() {
       <p style="font-size:20px;font-weight:600;margin-top:2px">${p ? `Próxima: programa ${esc(p.programa)}, ${esc(p.quando)} às ${esc(p.hora)}` : "Nenhuma rega agendada"}</p>
       ${e.pausaChuvaDias ? `<p class="suave pequeno" style="margin-top:4px">Regas em pausa por chuva: ${e.pausaChuvaDias} ${e.pausaChuvaDias === 1 ? "dia" : "dias"}</p>` : ""}
       ${e.adiandoPorChuva ? `<p class="suave pequeno" style="margin-top:4px">Choveu ${num(e.clima.chuva24hMm)} mm em 24 h: as regas automáticas estão adiadas</p>` : ""}</div>`;
+    if (e.vento?.esperando) {
+      const f = e.vento.fase === "aguardando a queda prevista" ? "a previsão diz que o vento cai" : "esperando o vento baixar";
+      el.innerHTML = `<div class="info"><p class="suave pequeno">Aspersão em espera</p>
+        <p style="font-size:20px;font-weight:600;margin-top:2px">Vento ${num(e.clima.ventoMs)} m/s (limite ${num(e.vento.limiteMs)}): ${f}</p>
+        <p class="suave pequeno" style="margin-top:4px">${e.fila.map(p => esc(nomeSetor(p.setor))).join(", ")} na fila${e.vento.restanteMin ? ` · no máximo mais ${e.vento.restanteMin} min` : ""}</p></div>`;
+    }
     return;
   }
   const a = e.atual;
@@ -774,7 +785,8 @@ function desenharNumeros() {
     card("Chuva hoje", num(c.chuvaHojeMm), "mm") +
     card("Temperatura", num(c.tempC), "°C", `<p class="suave pequeno">máx ${num(c.tempMaxC, 0)}° · mín ${num(c.tempMinC, 0)}°${c.umidadePct != null ? ` · umidade ${num(c.umidadePct, 0)}%` : ""}${c.pressaoHpa != null ? ` · ${num(c.pressaoHpa, 0)} hPa` : ""}</p>`) +
     card("Chuva no mês", num(c.chuvaMesMm, 0), "mm") +
-    card("Evaporação hoje", num(c.et0HojeMm), "mm", `<p class="suave pequeno">ET0 estimada</p>`);
+    card("Evaporação hoje", num(c.et0HojeMm), "mm", `<p class="suave pequeno">ET0 estimada</p>`) +
+    (c.ventoMs != null ? card("Vento", num(c.ventoMs), "m/s", `<p class="suave pequeno">rajada ${num(c.rajadaMs)} m/s · ${c.ventoFonte === "anemometro" ? "anemômetro" : "previsão"}</p>`) : "");
 }
 
 function corSaldo(pct) {
@@ -1155,10 +1167,26 @@ function htmlAjustes() {
       ${campoNumero("estacao.chuvaEfetivaMinMm", "Chuva mínima que conta", "mm", 'min="0" max="20" step="0.5"', "Chuvas menores que isso não entram no saldo.")}
       ${campoNumero("estacao.capacidadeSoloMm", "Capacidade de água do solo", "mm", 'min="5" max="300" step="1"', "Limite máximo do saldo.")}
       ${campoNumero("estacao.latitude", "Latitude do local", "°", 'min="-90" max="90" step="any" placeholder="ex.: -14.7900"', "Usada no cálculo da radiação (Ra). Sul é negativo.")}
+      ${campoNumero("estacao.longitude", "Longitude do local", "°", 'min="-180" max="180" step="any" placeholder="ex.: -40.2700"', "Com a latitude, é o local da previsão do tempo. Oeste é negativo.")}
       ${campoNumero("estacao.ajusteTempC", "Correção da temperatura", "°C", 'min="-10" max="10" step="0.1"', "Para alinhar o BME280 com um termômetro de referência.")}
       <div class="campo"><label>Gravar o clima a cada</label><select data-cfg="estacao.climaIntervaloMin" data-num>
         ${[10, 20, 30, 60].map(m => `<option value="${m}">${m === 60 ? "1 hora" : m + " min"}</option>`).join("")}</select>
         <p class="ajuda">Temperatura, umidade, pressão e luz: cada ponto do gráfico do dia é a média desse intervalo. Menor = mais detalhe e arquivo maior.</p></div>`),
+    grupo("Vento e previsão do tempo", "aspersão e chuva prevista", `
+      <p class="ajuda">A previsão vem do Open-Meteo pela internet (Wi-Fi da casa) e precisa da latitude e da longitude em Estação meteorológica. Vale só para as regas da agenda: ligar na mão não espera nada.</p>
+      ${campoInterruptor("previsao.vento.ativo", "Aspersão espera o vento baixar", "Com vento forte, o setor de aspersão vai para o fim da fila e o gotejo segue. O vento é conferido só na partida do setor.")}
+      ${campoNumero("previsao.vento.limiteMs", "Vento forte a partir de", "m/s", 'min="1" max="20" step="0.5"', "4 m/s ≈ 14 km/h. Para voltar a regar, o vento tem de cair 1 m/s abaixo disso.")}
+      ${campoInterruptor("previsao.vento.usarRajada", "Comparar pela rajada", "Desligado, usa o vento médio.")}
+      ${campoNumero("previsao.vento.esperaMaxMin", "Esperar o vento baixar por até", "min", 'min="10" max="600" step="10"')}
+      ${campoNumero("previsao.vento.esperaExtraMaxMin", "Se a previsão diz que o vento cai, esperar mais até", "min", 'min="0" max="720" step="10"', "Passada a espera, se a previsão é de vento igual ou mais forte, a aspersão rega já; se é de vento mais fraco, espera até a hora prevista (no máximo este tempo) e então rega.")}
+      ${campoInterruptor("previsao.chuva.ativo", "Pular a rega se a previsão for de chuva", "O início automático da agenda é pulado; o próximo horário segue normal.")}
+      ${campoNumero("previsao.chuva.mm", "Chuva prevista que pula a rega", "mm", 'min="0.5" max="100" step="0.5"')}
+      ${campoNumero("previsao.chuva.horas", "Nas próximas", "h", 'min="1" max="48" step="1"')}
+      ${campoNumero("previsao.chuva.probPct", "Contando só as horas com chance de pelo menos", "%", 'min="0" max="100" step="5"')}`),
+    grupo("Anemômetro", "GPIO 13, pronto para ligar", `
+      <p class="ajuda">Ligue os dois fios do anemômetro de conchas no GPIO 13 e no GND (o pull-up é interno) e marque abaixo. Ligado, ele substitui o vento da previsão.</p>
+      ${campoInterruptor("anemometro.ativo", "Anemômetro ligado")}
+      ${campoNumero("anemometro.msPorHz", "Vento para cada pulso por segundo", "m/s", 'min="0.05" max="10" step="0.001"', "Do manual do anemômetro. O comum é 2,4 km/h por pulso por segundo = 0,667 m/s.")}`),
     grupo("Data e hora", "relógio do controlador", `
       ${campoInterruptor("relogio.ntp", "Acertar pela internet (NTP)", "Sem internet, o relógio (RTC) continua valendo.")}
       <div class="campo"><label>Fuso horário</label><select data-cfg="relogio.fuso">

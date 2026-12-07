@@ -9,13 +9,13 @@ void Controlador::iniciar() {
   saidas_.bomba(false);
   for (uint8_t s = 1; s <= NUM_SETORES; s++) saidas_.valvula(s, false);
   estado_ = Estado::Ocioso;
-  atual_ = {0, 0};
-  proximo_ = {0, 0};
+  atual_ = {0, 0, false};
+  proximo_ = {0, 0, false};
   encerrar_ = pularProximo_ = abortar_ = false;
   tamanho_ = 0;
 }
 
-Resultado Controlador::pedir(uint8_t setor, uint32_t duracaoS) {
+Resultado Controlador::pedir(uint8_t setor, uint32_t duracaoS, bool automatico) {
   if (setor < 1 || setor > NUM_SETORES) return Resultado::SetorInvalido;
   if (config_.setorDesativado[setor - 1]) return Resultado::SetorDesativado;
   if (duracaoS == 0) return Resultado::DuracaoInvalida;
@@ -28,7 +28,7 @@ Resultado Controlador::pedir(uint8_t setor, uint32_t duracaoS) {
   if (naFila(setor)) return Resultado::JaNaFila;
   if (tamanho_ >= CAPACIDADE_FILA) return Resultado::FilaCheia;
 
-  fila_[tamanho_++] = {setor, duracaoS};
+  fila_[tamanho_++] = {setor, duracaoS, automatico};
   return Resultado::Aceito;
 }
 
@@ -90,9 +90,11 @@ void Controlador::tick(uint32_t agoraMs) {
   ultimoTickMs_ = agoraMs;
 
   switch (estado_) {
-    case Estado::Ocioso:
-      if (tamanho_ > 0) iniciarProximo(agoraMs);
+    case Estado::Ocioso: {
+      int i = proximoLiberado();
+      if (i >= 0) iniciarProximo(agoraMs, static_cast<size_t>(i));
       break;
+    }
 
     case Estado::AbrindoValvula:
       if (encerrar_) {
@@ -106,10 +108,11 @@ void Controlador::tick(uint32_t agoraMs) {
 
     case Estado::Regando:
       if (encerrar_ || decorrido(agoraMs) >= atual_.duracaoS * 1000UL) {
-        if (tamanho_ > 0 && !abortar_) {
+        int i = abortar_ ? -1 : proximoLiberado();
+        if (i >= 0) {
           // Há um próximo setor: abre a válvula dele com a bomba ligada.
-          proximo_ = fila_[0];
-          removerDaFila(0);
+          proximo_ = fila_[i];
+          removerDaFila(static_cast<size_t>(i));
           saidas_.valvula(proximo_.setor, true);
           mudar(Estado::Trocando, agoraMs);
         } else {
@@ -127,7 +130,7 @@ void Controlador::tick(uint32_t agoraMs) {
       } else if (decorrido(agoraMs) >= config_.sobreposicaoMs) {
         saidas_.valvula(atual_.setor, false);
         atual_ = proximo_;
-        proximo_ = {0, 0};
+        proximo_ = {0, 0, false};
         encerrar_ = pularProximo_;
         pularProximo_ = false;
         mudar(Estado::Regando, agoraMs);
@@ -138,8 +141,8 @@ void Controlador::tick(uint32_t agoraMs) {
       if (decorrido(agoraMs) >= config_.atrasoFechamentoMs) {
         saidas_.valvula(atual_.setor, false);
         if (proximo_.setor != 0) saidas_.valvula(proximo_.setor, false);
-        atual_ = {0, 0};
-        proximo_ = {0, 0};
+        atual_ = {0, 0, false};
+        proximo_ = {0, 0, false};
         encerrar_ = pularProximo_ = abortar_ = false;
         mudar(Estado::Pausa, agoraMs);
       }
@@ -153,7 +156,8 @@ void Controlador::tick(uint32_t agoraMs) {
     case Estado::Pausa:
       if (decorrido(agoraMs) >= config_.pausaEntreSetoresMs) {
         mudar(Estado::Ocioso, agoraMs);
-        if (tamanho_ > 0) iniciarProximo(agoraMs);
+        int i = proximoLiberado();
+        if (i >= 0) iniciarProximo(agoraMs, static_cast<size_t>(i));
       }
       break;
   }
@@ -174,7 +178,7 @@ uint32_t Controlador::restanteS() const {
 }
 
 Pedido Controlador::itemFila(size_t indice) const {
-  if (indice >= tamanho_) return {0, 0};
+  if (indice >= tamanho_) return {0, 0, false};
   return fila_[indice];
 }
 
@@ -190,9 +194,32 @@ void Controlador::removerDaFila(size_t indice) {
   tamanho_--;
 }
 
-void Controlador::iniciarProximo(uint32_t agoraMs) {
-  atual_ = fila_[0];
-  removerDaFila(0);
+bool Controlador::segurado(const Pedido& p) const {
+  return segurarAspersao_ && p.automatico && p.setor >= 1 && p.setor <= NUM_SETORES && config_.aspersao[p.setor - 1];
+}
+
+int Controlador::proximoLiberado() const {
+  for (size_t i = 0; i < tamanho_; i++) {
+    if (!segurado(fila_[i])) return static_cast<int>(i);
+  }
+  return -1;
+}
+
+bool Controlador::temAspersaoAutomaticaNaFila() const {
+  for (size_t i = 0; i < tamanho_; i++) {
+    const Pedido& p = fila_[i];
+    if (p.automatico && p.setor >= 1 && p.setor <= NUM_SETORES && config_.aspersao[p.setor - 1]) return true;
+  }
+  return false;
+}
+
+bool Controlador::esperandoVento() const {
+  return estado_ == Estado::Ocioso && tamanho_ > 0 && proximoLiberado() < 0;
+}
+
+void Controlador::iniciarProximo(uint32_t agoraMs, size_t indice) {
+  atual_ = fila_[indice];
+  removerDaFila(indice);
   encerrar_ = false;
   saidas_.valvula(atual_.setor, true);
   mudar(Estado::AbrindoValvula, agoraMs);

@@ -152,6 +152,56 @@ bool sabia::acertarRelogio(uint16_t ano, uint8_t mes, uint8_t dia, uint8_t hora,
   return true;
 }
 
+// ---------------------------------------------------------------------------
+// Vento na aspersão: decide se os setores de aspersão das regas automáticas
+// esperam (ver lib/Irrigacao/src/Vento.h). O vento vem do anemômetro, se
+// ligado; senão, da previsão.
+// ---------------------------------------------------------------------------
+static DecisaoVento decisaoVento;
+
+float sabia::ventoAgoraMs(bool rajada) {
+  if (ajustes.anemometroAtivo) return rajada ? anemometroRajadaMs() : anemometroMediaMs();
+  return previsaoVentoMs(rajada);
+}
+
+const char* sabia::ventoFonte() {
+  if (ajustes.anemometroAtivo) return isnan(anemometroMediaMs()) ? nullptr : "anemometro";
+  return isnan(previsaoVentoMs(false)) ? nullptr : "previsao";
+}
+
+FaseVento sabia::ventoFase() { return decisaoVento.fase(); }
+uint32_t sabia::ventoRestanteMin() { return decisaoVento.restanteMin(millis()); }
+
+static void cuidarDoVento(uint32_t agora) {
+  bool rajada = ajustes.vento.usarRajada;
+  float v = ventoAgoraMs(rajada);
+  PrevisaoVento previsao;
+  previsaoVentoHoras(previsao, rajada);
+  FaseVento antes = decisaoVento.fase();
+  bool segurar = decisaoVento.tick(agora, v, previsao, controlador.temAspersaoAutomaticaNaFila(), ajustes.vento);
+  controlador.segurarAspersao(segurar);
+  FaseVento depois = decisaoVento.fase();
+  if (depois == antes) return;
+  char texto[TAMANHO_EVENTO];
+  switch (depois) {
+    case FaseVento::Esperando:
+      snprintf(texto, sizeof(texto), "Vento forte (%.1f m/s): aspersao esperando", static_cast<double>(v));
+      break;
+    case FaseVento::AguardandoQueda:
+      snprintf(texto, sizeof(texto), "Vento: previsao de queda, esperando %lu min", static_cast<unsigned long>(decisaoVento.restanteMin(agora)));
+      break;
+    case FaseVento::Liberado:
+      snprintf(texto, sizeof(texto), "Vento ainda forte (%.1f m/s): aspersao rega assim mesmo", static_cast<double>(v));
+      break;
+    case FaseVento::Livre:
+      if (antes != FaseVento::Esperando && antes != FaseVento::AguardandoQueda) return;
+      if (!controlador.temAspersaoAutomaticaNaFila()) return;
+      snprintf(texto, sizeof(texto), "Vento baixou: aspersao liberada");
+      break;
+  }
+  registrarEvento(texto);
+}
+
 static void mostrarEstado() {
   DadosTela d = lerDados();
   if (d.temHora) Serial.printf("[%02u:%02u] ", d.hora, d.minuto);
@@ -617,6 +667,8 @@ void loop() {
   }
 
   if (sensoresTick(agora)) registroLeitura(sensoresLeitura());
+  anemometroTick(agora);
+  cuidarDoVento(agora);
   registroTick(lerDados(), pulsosChuva);
   acompanharRegas(agora);
   ledTick(agora, controlador.setorAtivo() != 0);

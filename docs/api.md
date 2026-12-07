@@ -58,6 +58,9 @@ Se `/api/estado` não responder, a página entra em **modo demonstração** e si
 }
 ```
 
+- `clima.ventoMs` e `clima.rajadaMs`: do anemômetro, se ligado, senão da previsão (`clima.ventoFonte`: `"anemometro"`, `"previsao"` ou `null`). `clima.chuvaPrevistaMm` só com a chuva prevista ligada.
+- `vento`: `{ "ativo", "fase" ("livre", "esperando", "aguardando a queda prevista", "liberado"), "esperando" (parado só pela aspersão), "restanteMin", "limiteMs" }`.
+- `sistema.previsao`: `{ "ativa", "idadeMin", "erro" }`; `sistema.anemometro`: ligado nos ajustes.
 - `sistema.rtcSemBateria`: o relógio (DS3231) parou numa queda de energia, então a bateria dele está fraca ou faltando. Some quando a hora é acertada (pela página ou pela internet).
 
 - `hora` é a hora local do relógio (RTC), com o deslocamento do fuso escolhido (`-03:00` em Brasília); vem `null` se o relógio não responder.
@@ -122,7 +125,12 @@ Resposta: `200 {"ok": true}`, ou `400` com o motivo em texto (por exemplo, "Esse
       "janela": ["00:00", "23:59"], "fator": 1.0
     }
   ],
-  "estacao": { "mmPorBasculada": 0.2, "chuvaEfetivaMinMm": 2, "capacidadeSoloMm": 40, "latitude": null, "ajusteTempC": 0, "climaIntervaloMin": 10 },
+  "estacao": { "mmPorBasculada": 0.2, "chuvaEfetivaMinMm": 2, "capacidadeSoloMm": 40, "latitude": null, "longitude": null, "ajusteTempC": 0, "climaIntervaloMin": 10 },
+  "previsao": {
+    "vento": { "ativo": false, "limiteMs": 4, "usarRajada": false, "esperaMaxMin": 120, "esperaExtraMaxMin": 180 },
+    "chuva": { "ativo": false, "mm": 5, "horas": 12, "probPct": 70 }
+  },
+  "anemometro": { "ativo": false, "msPorHz": 0.667 },
   "relogio": { "ntp": true, "fuso": "America/Sao_Paulo" },
   "rede": { "wifiNome": "", "wifiSenha": "", "apNome": "SABIA", "apSenha": "", "apSempre": false },
   "registro": { "drive": false, "driveUrl": "", "envioHoras": 24, "diasNoCartao": 7 },
@@ -140,6 +148,10 @@ Regras:
 - `dias` começa no domingo (índice 0).
 - `duracaoMin` do setor é a duração padrão para ligar na mão e para o ciclo de teste. Os tempos da agenda ficam nos programas.
 - `registro.envioHoras`: de 0,1 a 168, aceita fração (0,1 h = 6 min).
+- `previsao.vento`: nas regas da agenda, um setor de aspersão (`tipo: "aspersao"`) que chega na vez com vento acima de `limiteMs` vai para o fim da fila; se só sobram eles, tudo fica desligado esperando, até `esperaMaxMin`. Depois disso, se a previsão é de vento mais fraco, espera até a hora prevista (no máximo `esperaExtraMaxMin`) e rega; senão, rega já. Para voltar a regar antes, o vento tem de cair 1 m/s abaixo do limite. O vento só é conferido na partida do setor. Ver `lib/Irrigacao/src/Vento.h`.
+- `previsao.chuva`: o início automático da agenda é pulado se a soma da chuva prevista nas próximas `horas`, contando só as horas com chance ≥ `probPct`, chega a `mm`.
+- A previsão vem do Open-Meteo, a cada 15 min, com o Wi-Fi da casa e `estacao.latitude` e `estacao.longitude` preenchidas. Sem previsão recente (1 h), nada é segurado nem pulado.
+- `anemometro`: conchas com reed no GPIO 13. Ligado, substitui o vento da previsão. Vento médio de 2 min; rajada é a maior média de 3 s em 10 min.
 - `estacao.climaIntervaloMin`: 10, 20, 30 ou 60. De quanto em quanto tempo a média do clima (temperatura, umidade, pressão e luz) vai para o registro (linha `T`). Com menos de 60, o `historico?periodo=hoje` traz um ponto por intervalo, com rótulos `HH:MM`; com 60, um por hora (`0h` a `23h`). Ausente vale 10.
 - `retomada`: ver `docs/decisoes/2026-11-13-retomada-apos-queda-de-energia.md`.
 - **Senhas nunca saem do ESP.** No `GET`, `rede.wifiSenha` e `rede.apSenha` voltam vazias. No `PUT`, uma senha vazia significa "manter a atual".

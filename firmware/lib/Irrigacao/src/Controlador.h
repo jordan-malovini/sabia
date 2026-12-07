@@ -37,6 +37,7 @@ struct Config {
   uint32_t tempoMaximoS = 60UL * 60UL;    // limite de uma rega (RF13)
   uint32_t tempoMaximoSetorS[NUM_SETORES] = {};  // limite por setor; 0 = usa o geral
   bool setorDesativado[NUM_SETORES] = {};        // setor que não pode regar
+  bool aspersao[NUM_SETORES] = {};               // setor por aspersão (espera o vento nas regas automáticas)
 };
 
 enum class Estado : uint8_t {
@@ -61,6 +62,7 @@ enum class Resultado : uint8_t {
 struct Pedido {
   uint8_t setor;
   uint32_t duracaoS;
+  bool automatico;  // veio da agenda: setor de aspersão pode esperar o vento
 };
 
 class Controlador {
@@ -76,7 +78,7 @@ class Controlador {
   const Config& config() const { return config_; }
 
   // Pede a rega de um setor. Durações acima do máximo (do setor ou geral) são cortadas no máximo.
-  Resultado pedir(uint8_t setor, uint32_t duracaoS);
+  Resultado pedir(uint8_t setor, uint32_t duracaoS, bool automatico = false);
 
   // Modo ciclo: enfileira, em ordem, os setores com duração maior que zero.
   // Retorna quantos setores entraram na fila.
@@ -85,6 +87,12 @@ class Controlador {
   void pular();                 // encerra o setor atual e segue a fila (sem desligar a bomba)
   bool parar(uint8_t setor);    // encerra ou tira da fila um setor
   void pararTudo();             // esvazia a fila e encerra o setor atual
+
+  // Vento forte: setores de aspersão de rega automática não começam; os outros
+  // passam na frente. Se só sobram eles, tudo fica desligado esperando.
+  void segurarAspersao(bool segurar) { segurarAspersao_ = segurar; }
+  bool temAspersaoAutomaticaNaFila() const;
+  bool esperandoVento() const;  // parado só porque a aspersão está esperando o vento
   bool pausar();                // desliga a bomba e congela o tempo do setor atual
   bool retomar();               // religa o setor pausado com o tempo que faltava
   bool pausado() const { return estado_ == Estado::Pausado; }
@@ -104,7 +112,9 @@ class Controlador {
  private:
   bool naFila(uint8_t setor) const;
   void removerDaFila(size_t indice);
-  void iniciarProximo(uint32_t agoraMs);
+  void iniciarProximo(uint32_t agoraMs, size_t indice);
+  int proximoLiberado() const;  // índice na fila do primeiro que pode começar; -1 se nenhum
+  bool segurado(const Pedido& p) const;
   void mudar(Estado novo, uint32_t agoraMs);
   uint32_t decorrido(uint32_t agoraMs) const { return agoraMs - inicioEstadoMs_; }
 
@@ -114,11 +124,12 @@ class Controlador {
   Estado estado_ = Estado::Ocioso;
   uint32_t inicioEstadoMs_ = 0;
   uint32_t ultimoTickMs_ = 0;
-  Pedido atual_ = {0, 0};
-  Pedido proximo_ = {0, 0};   // setor que está entrando, durante a troca
+  Pedido atual_ = {0, 0, false};
+  Pedido proximo_ = {0, 0, false};   // setor que está entrando, durante a troca
   bool encerrar_ = false;     // encerrar o setor atual
   bool pularProximo_ = false; // encerrar o setor que está entrando, assim que entrar
   bool abortar_ = false;      // parar tudo
+  bool segurarAspersao_ = false;
 
   Pedido fila_[CAPACIDADE_FILA] = {};
   size_t tamanho_ = 0;

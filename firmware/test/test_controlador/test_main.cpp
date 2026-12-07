@@ -400,6 +400,42 @@ void test_pular_e_parar_com_rega_pausada() {
   TEST_ASSERT_EQUAL(0, s.abertas());
 }
 
+void test_aspersao_espera_o_vento() {
+  SaidasFalsas s;
+  Config cfg = configTeste();
+  cfg.aspersao[0] = true;  // setor 1 é aspersão
+  Controlador c(s, cfg);
+  c.iniciar();
+  c.segurarAspersao(true);
+  c.pedir(1, 30, true);   // aspersão da agenda: espera
+  c.pedir(2, 30, true);   // gotejo: passa na frente
+  c.tick(agora);
+  TEST_ASSERT_EQUAL(2, c.setorAtivo());
+  TEST_ASSERT_TRUE(c.temAspersaoAutomaticaNaFila());
+  avancar(c, 2000 + 30000 + 1000 + 3000);
+  TEST_ASSERT_EQUAL(0, c.setorAtivo());     // só sobrou a aspersão: tudo desligado
+  TEST_ASSERT_TRUE(c.esperandoVento());
+  TEST_ASSERT_FALSE(s.bombaLigada);
+  avancar(c, 60000);
+  TEST_ASSERT_TRUE(c.esperandoVento());
+  c.segurarAspersao(false);                 // vento baixou
+  avancar(c, 100);
+  TEST_ASSERT_EQUAL(1, c.setorAtivo());
+  TEST_ASSERT_FALSE(c.esperandoVento());
+}
+
+void test_aspersao_na_mao_nao_espera_o_vento() {
+  SaidasFalsas s;
+  Config cfg = configTeste();
+  cfg.aspersao[0] = true;
+  Controlador c(s, cfg);
+  c.iniciar();
+  c.segurarAspersao(true);
+  c.pedir(1, 30);  // ligado na mão
+  c.tick(agora);
+  TEST_ASSERT_EQUAL(1, c.setorAtivo());
+}
+
 int main(int, char**) {
   UNITY_BEGIN();
   RUN_TEST(test_sequencia_valvula_bomba);
@@ -420,6 +456,8 @@ int main(int, char**) {
   RUN_TEST(test_millis_estourando);
   RUN_TEST(test_restante);
   RUN_TEST(test_pausar_e_retomar);
+  RUN_TEST(test_aspersao_espera_o_vento);
+  RUN_TEST(test_aspersao_na_mao_nao_espera_o_vento);
   RUN_TEST(test_pular_e_parar_com_rega_pausada);
   return UNITY_END();
 }

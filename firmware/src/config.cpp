@@ -50,6 +50,7 @@ void configAplicar(JsonVariantConst cfg) {
   retomada.definirConfig(novos.retomada);
   balancoAplicarAjustes();
   interfaceOpcoes(novos.luzSegundos, novos.travarComandos);
+  previsaoAtualizarJa();
 }
 
 }  // namespace sabia

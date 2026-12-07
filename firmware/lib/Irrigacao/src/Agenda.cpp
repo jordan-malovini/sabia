@@ -118,7 +118,7 @@ void Agenda::liberarPendente() {
   for (uint8_t s = 0; s < NUM_SETORES; s++) {
     uint32_t duracao = duracaoSetorS(p, s);
     if (duracao > 0 && !manual && decisor_ != nullptr) duracao = decisor_->duracao(s + 1, duracao, depoisS);
-    if (duracao > 0 && controlador_.pedir(s + 1, duracao) == Resultado::Aceito) depoisS += duracao;
+    if (duracao > 0 && controlador_.pedir(s + 1, duracao, !manual) == Resultado::Aceito) depoisS += duracao;
   }
 }
 

@@ -25,6 +25,7 @@ constexpr uint8_t PINO_SCL = 9;
 
 // Entradas
 constexpr uint8_t PINO_PLUVIOMETRO = 14;
+constexpr uint8_t PINO_ANEMOMETRO = 13;  // anemômetro de conchas (reed): um pulso por volta
 constexpr uint8_t PINO_ENCODER_A = 1;
 constexpr uint8_t PINO_ENCODER_B = 2;
 constexpr uint8_t PINO_ENCODER_BOTAO = 42;
