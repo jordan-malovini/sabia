@@ -3,6 +3,7 @@
 //   azul por 1 min           enviando ao Drive
 //   azul/vermelho            o último envio falhou
 //   vermelho                 relógio (RTC) não encontrado
+//   vermelho/amarelo         bateria do relógio fraca ou faltando (ele parou sem energia)
 //   amarelo                  sem cartão SD, ou falha ao gravar
 //   roxo                     sensor de clima não encontrado
 //   branco                   sensor de luz não encontrado
@@ -28,7 +29,7 @@ struct Cor { uint8_t r, g, b; };
 constexpr Cor APAGADO{0, 0, 0}, VERMELHO{B, 0, 0}, VERDE{0, B, 0}, AZUL{0, 0, B},
     AMARELO{B, B * 2 / 3, 0}, ROXO{B * 2 / 3, 0, B}, BRANCO{B, B, B}, CIANO{0, B, B};
 
-enum class Aviso : uint8_t { Drive, Relogio, Cartao, Clima, Luz, Wifi, Rega };
+enum class Aviso : uint8_t { Drive, Relogio, Bateria, Cartao, Clima, Luz, Wifi, Rega };
 
 static void mostrar(Cor c) {
   static Cor atual{1, 1, 1};
@@ -40,10 +41,11 @@ static void mostrar(Cor c) {
 void ledTick(uint32_t agoraMs, bool regando) {
   if (driveEnvioRecente(agoraMs)) { mostrar(AZUL); return; }
 
-  Aviso lista[7];
+  Aviso lista[8];
   uint8_t n = 0;
   if (driveFalhou()) lista[n++] = Aviso::Drive;
   if (!temRelogio()) lista[n++] = Aviso::Relogio;
+  else if (relogioPerdeuHora()) lista[n++] = Aviso::Bateria;
   if (!registroNoCartao() || !registroTemArmazenamento()) lista[n++] = Aviso::Cartao;
   if (sensoresNomeClima() == nullptr) lista[n++] = Aviso::Clima;
   if (!sensoresTemLuz()) lista[n++] = Aviso::Luz;
@@ -61,6 +63,7 @@ void ledTick(uint32_t agoraMs, bool regando) {
   switch (aviso) {
     case Aviso::Drive: mostrar(aceso ? AZUL : VERMELHO); break;
     case Aviso::Relogio: mostrar(aceso ? VERMELHO : APAGADO); break;
+    case Aviso::Bateria: mostrar(aceso ? VERMELHO : AMARELO); break;
     case Aviso::Cartao: mostrar(aceso ? AMARELO : APAGADO); break;
     case Aviso::Clima: mostrar(aceso ? ROXO : APAGADO); break;
     case Aviso::Luz: mostrar(aceso ? BRANCO : APAGADO); break;

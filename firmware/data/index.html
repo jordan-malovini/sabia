@@ -213,6 +213,7 @@ dialog .acoes-dialogo .btn{flex:1}
     <div class="paginas">
       <!-- PAINEL -->
       <section id="painel" class="pagina" style="display:flex;flex-direction:column;gap:16px">
+        <p id="avisoBateria" class="aviso oculto">O relógio (RTC) parou numa queda de energia: a bateria dele (CR2032) está fraca ou faltando. Troque e acerte a hora em Ajustes &gt; Data e hora.</p>
         <section id="destaque" class="destaque" aria-live="polite"></section>
         <section class="numeros" id="numeros"></section>
         <div style="display:flex;justify-content:space-between;align-items:baseline">
@@ -678,6 +679,7 @@ function desenharTopo() {
   else if (e.sistema.cartaoSd && !e.sistema.cartaoSd.ok) { texto = "Cartão SD"; chip.classList.add("alerta"); }
   else if (!e.sistema.wifi) { texto = "Sem Wi-Fi"; chip.classList.add("alerta"); }
   else if (!e.sistema.rtc) { texto = "Sem relógio"; chip.classList.add("erro"); }
+  else if (e.sistema.rtcSemBateria) { texto = "Bateria do relógio"; chip.classList.add("alerta"); }
   else if (e.sessao?.senhaPadrao) { texto = "Troque a senha"; chip.classList.add("alerta"); }
   $("#textoStatus").textContent = texto;
 
@@ -696,7 +698,7 @@ function abrirStatus() {
     ["Google Drive", !s.drive.ativo ? "desativado" : s.drive.erro ? `falhou: ${s.drive.erro}`
       : s.drive.ultimoEnvio ? `enviado até ${s.drive.ultimoEnvio.split("-").reverse().join("/")}` : "ligado, ainda sem envio"],
     ["Balanço hídrico", e.balancoAtivo ? "ajustando as regas" : estadoApp.config?.balancoHidrico ? "esperando um dia completo de temperatura e a latitude" : "desligado"],
-    ["Relógio (RTC)", s.rtc ? "ok" : "sem resposta"],
+    ["Relógio (RTC)", !s.rtc ? "sem resposta" : s.rtcSemBateria ? "parou numa queda de energia: troque a bateria (CR2032) e acerte a hora" : "ok"],
     ["Ligado há", `${dias} d ${horas} h`],
     ["Firmware", e.versao],
   ];
@@ -820,6 +822,7 @@ function desenharSetores() {
 
 function desenharPainel() {
   if (!estadoApp.estado || !estadoApp.config) return;
+  $("#avisoBateria").classList.toggle("oculto", !estadoApp.estado.sistema?.rtcSemBateria);
   desenharDestaque(); desenharNumeros(); desenharSetores();
 }
 

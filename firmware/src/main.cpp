@@ -90,6 +90,7 @@ static RTC_DS1307 rtc;  // o Wokwi só tem o DS1307
 static RTC_DS3231 rtc;
 #endif
 static bool temRtc = false;
+static bool rtcPerdeuHora = false;  // o RTC parou sem energia: bateria fraca ou faltando
 
 // Pluviômetro: cada basculada fecha o reed e gera um pulso.
 static volatile uint32_t pulsosChuva = 0;
@@ -142,10 +143,12 @@ DadosTela sabia::lerDados() {
 }
 
 bool sabia::temRelogio() { return temRtc; }
+bool sabia::relogioPerdeuHora() { return rtcPerdeuHora; }
 
 bool sabia::acertarRelogio(uint16_t ano, uint8_t mes, uint8_t dia, uint8_t hora, uint8_t minuto, uint8_t segundo) {
   if (!temRtc || ano < 2024 || ano > 2099 || mes < 1 || mes > 12 || dia < 1 || dia > 31 || hora > 23 || minuto > 59 || segundo > 59) return false;
-  rtc.adjust(DateTime(ano, mes, dia, hora, minuto, segundo));
+  rtc.adjust(DateTime(ano, mes, dia, hora, minuto, segundo));  // também apaga o aviso de parada do RTC
+  rtcPerdeuHora = false;
   return true;
 }
 
@@ -437,6 +440,7 @@ static void tratarComando(const String& linha) {
     int ano, mes, dia, hh, mm;
     if (temRtc && sscanf(linha.c_str(), "hora %d-%d-%d %d:%d", &ano, &mes, &dia, &hh, &mm) == 5) {
       rtc.adjust(DateTime(ano, mes, dia, hh, mm, 0));
+      rtcPerdeuHora = false;
       registrarEvento("Hora acertada pelo serial");
       Serial.print("Relogio acertado\r\n> ");
     } else {
@@ -530,6 +534,9 @@ void setup() {
   Serial.begin(115200);
   Wire.begin(PINO_SDA, PINO_SCL);
   temRtc = rtc.begin(&Wire);
+  // O DS3231 marca quando o relógio parou. Com energia na placa ele não para:
+  // se parou, foi numa queda de energia com a bateria fraca ou sem bateria.
+  rtcPerdeuHora = temRtc && rtc.lostPower();
 
   pinMode(PINO_PLUVIOMETRO, INPUT_PULLUP);
   attachInterrupt(digitalPinToInterrupt(PINO_PLUVIOMETRO), isrPluviometro, FALLING);
@@ -552,6 +559,10 @@ void setup() {
   delay(200);
   Serial.print("\r\nSABIA v" SABIA_VERSAO "\r\n");
   if (!temRtc) Serial.print("Aviso: relogio (RTC) nao encontrado\r\n");
+  if (rtcPerdeuHora) {
+    Serial.print("Aviso: o relogio (RTC) parou sem energia: troque a bateria e acerte a hora\r\n");
+    registrarEvento("Relogio parou sem energia: trocar a bateria do RTC");
+  }
   carregarPonto();
   if (retomada.estado() == EstadoRetomada::Aguardando) registrarEvento("Energia voltou: rega esperando para retomar");
   else if (retomada.estado() == EstadoRetomada::Descartada) registrarEvento("Energia voltou tarde demais: rega nao retomada");

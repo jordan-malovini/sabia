@@ -34,7 +34,7 @@ Se `/api/estado` não responder, a página entra em **modo demonstração** e si
     "wifi": true, "ip": "192.168.0.50", "modoAp": false,
     "cartaoSd": { "ok": true, "naFlash": false, "usoPct": 12 },
     "drive": { "ativo": true, "ultimoEnvio": "2026-11-06", "erro": null },
-    "rtc": true, "sensorClima": "BMP280", "ligadoHa": 273600
+    "rtc": true, "rtcSemBateria": false, "sensorClima": "BMP280", "ligadoHa": 273600
   },
   // sensorClima: "BME280", "BMP280" (sem umidade) ou null sem sensor
   "sessao": { "logado": false, "senhaPadrao": false },
@@ -57,6 +57,8 @@ Se `/api/estado` não responder, a página entra em **modo demonstração** e si
   ]
 }
 ```
+
+- `sistema.rtcSemBateria`: o relógio (DS3231) parou numa queda de energia, então a bateria dele está fraca ou faltando. Some quando a hora é acertada (pela página ou pela internet).
 
 - `hora` é a hora local do relógio (RTC), com o deslocamento do fuso escolhido (`-03:00` em Brasília); vem `null` se o relógio não responder.
 - `atual` é `null` quando nada está regando. `origem` ainda não é enviado pelo firmware.

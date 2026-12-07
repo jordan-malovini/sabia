@@ -486,6 +486,7 @@ static void tratarEstado() {
     if (driveUltimoErro()[0] != 0) drive["erro"] = driveUltimoErro();
     else drive["erro"] = static_cast<const char*>(nullptr);
     sistema["rtc"] = temRelogio();
+    sistema["rtcSemBateria"] = relogioPerdeuHora();
     if (const char* nome = sensoresNomeClima()) sistema["sensorClima"] = nome;
     else sistema["sensorClima"] = static_cast<const char*>(nullptr);
     sistema["ligadoHa"] = static_cast<uint32_t>(esp_timer_get_time() / 1000000LL);
