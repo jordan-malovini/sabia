@@ -1043,6 +1043,10 @@ async function desenharClima() {
   html += cartaoGrafico(`Pressão atmosférica (hPa)${hoje ? "" : " · média do dia"}`,
     graficoLinhas([{ valores: h.pressaoHpa || [], cor: "#6B46C1" }], h.rotulos, { descricao: "Pressão atmosférica", unidade: "hPa", vazio: "Sem leituras de pressão neste período.", folga: 1 }),
     `<p class="suave pequeno" style="margin-top:6px">Pressão caindo rápido costuma anunciar chuva.</p>`);
+  html += cartaoGrafico(`Vento (m/s)${hoje ? "" : " · média e maior rajada do dia"}`,
+    graficoLinhas([{ valores: h.ventoMs || [], cor: "#2C7A7B", nome: "Vento" }, { valores: h.rajadaMs || [], cor: "#9C4221", nome: "Rajada" }], h.rotulos,
+      { descricao: "Vento médio e rajada", unidade: "m/s", vazio: "Sem leituras de vento neste período (o vento só é gravado com o anemômetro ligado).", folga: 1 }),
+    temDados(h.ventoMs) || temDados(h.rajadaMs) ? `<div class="legenda"><span><i style="background:#2C7A7B"></i>vento médio</span><span><i style="background:#9C4221"></i>rajada</span></div>` : "");
   html += cartaoGrafico(`Luz (lux)${hoje ? "" : " · máxima do dia"}`,
     temDados(h.lux) ? graficoBarras(h.lux, h.rotulos, "#D69E2E", { descricao: "Luz ambiente", unidade: "lux" }) : `<p class="suave pequeno">Sem leituras de luz neste período.</p>`);
   if (!hoje) html += cartaoGrafico("Evaporação estimada (ET0, mm)", graficoBarras(h.et0Mm, h.rotulos, "#B7791F", { descricao: "Evapotranspiração por dia", unidade: "mm" }));

@@ -14,7 +14,7 @@
  */
 
 const PASTA = "SABIA";
-const CABECALHO = ["dia", "tipo", "hora", "valor1", "valor2", "valor3", "valor4", "valor5"];
+const CABECALHO = ["dia", "tipo", "hora", "valor1", "valor2", "valor3", "valor4", "valor5", "valor6", "valor7"];
 
 function doPost(e) {
   const trava = LockService.getScriptLock();

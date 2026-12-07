@@ -743,7 +743,7 @@ static bool montarHistorico(JsonDocument& doc) {
 static void tratarHistorico() {
   JsonDocument doc;
   if (!montarHistorico(doc)) {
-    responderJson("{\"rotulos\":[],\"chuvaMm\":[],\"tempMaxC\":[],\"tempMinC\":[],\"et0Mm\":[],\"umidadePct\":[],\"pressaoHpa\":[],\"lux\":[],\"regas\":[],\"eventos\":[]}");
+    responderJson("{\"rotulos\":[],\"chuvaMm\":[],\"tempMaxC\":[],\"tempMinC\":[],\"et0Mm\":[],\"umidadePct\":[],\"pressaoHpa\":[],\"lux\":[],\"ventoMs\":[],\"rajadaMs\":[],\"regas\":[],\"eventos\":[]}");
     return;
   }
   String corpo;
@@ -779,9 +779,10 @@ static void tratarCsv() {
     csv = "periodo;chuva_mm\r\n";
     for (size_t i = 0; i < rotulos.size(); i++) csv += String(rotulos[i] | "") + ';' + numeroCsv(doc["chuvaMm"][i]) + "\r\n";
   } else {
-    csv = "periodo;temp_max_c;temp_min_c;et0_mm\r\n";
+    csv = "periodo;temp_max_c;temp_min_c;et0_mm;vento_ms;rajada_ms\r\n";
     for (size_t i = 0; i < rotulos.size(); i++) {
-      csv += String(rotulos[i] | "") + ';' + numeroCsv(doc["tempMaxC"][i]) + ';' + numeroCsv(doc["tempMinC"][i]) + ';' + numeroCsv(doc["et0Mm"][i]) + "\r\n";
+      csv += String(rotulos[i] | "") + ';' + numeroCsv(doc["tempMaxC"][i]) + ';' + numeroCsv(doc["tempMinC"][i]) + ';' + numeroCsv(doc["et0Mm"][i]) +
+             ';' + numeroCsv(doc["ventoMs"][i]) + ';' + numeroCsv(doc["rajadaMs"][i]) + "\r\n";
     }
   }
   servidor.sendHeader("Content-Disposition", String("attachment; filename=\"sabia-") + tipo + "-" + periodo + ".csv\"");

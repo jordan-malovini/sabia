@@ -666,8 +666,15 @@ void loop() {
     Serial.print(linha);
   }
 
-  if (sensoresTick(agora)) registroLeitura(sensoresLeitura());
   anemometroTick(agora);
+  if (sensoresTick(agora)) {
+    Leitura l = sensoresLeitura();
+    if (ajustes.anemometroAtivo) {  // só o vento medido vai para o registro, não o da previsão
+      l.ventoMs = anemometroMediaMs();
+      l.rajadaMs = anemometroRajadaMs();
+    }
+    registroLeitura(l);
+  }
   cuidarDoVento(agora);
   registroTick(lerDados(), pulsosChuva);
   acompanharRegas(agora);

@@ -587,6 +587,8 @@ void historicoHojeParaJson(JsonObject o, const RegistroDia& hoje, const char* co
   JsonArray umid = o["umidadePct"].to<JsonArray>();
   JsonArray press = o["pressaoHpa"].to<JsonArray>();
   JsonArray luz = o["lux"].to<JsonArray>();
+  JsonArray vento = o["ventoMs"].to<JsonArray>();
+  JsonArray rajada = o["rajadaMs"].to<JsonArray>();
   if (intervaloMin == 60) {
     for (uint8_t h = 0; h < 24; h++) {
       char rotulo[5];
@@ -597,6 +599,8 @@ void historicoHojeParaJson(JsonObject o, const RegistroDia& hoje, const char* co
       medida(umid, hoje.umidadeHoraPct(h));
       medida(press, hoje.pressaoHoraHpa(h));
       medida(luz, hoje.luxHora(h));
+      medida(vento, hoje.ventoHoraMs(h));
+      medida(rajada, hoje.rajadaHoraMs(h));
     }
   } else {
     // Um ponto por intervalo, juntando as fatias de 10 min dele.
@@ -606,7 +610,7 @@ void historicoHojeParaJson(JsonObject o, const RegistroDia& hoje, const char* co
       uint16_t minuto = static_cast<uint16_t>(f0) * MIN_POR_FATIA;
       snprintf(rotulo, sizeof(rotulo), "%02u:%02u", minuto / 60, minuto % 60);
       rotulos.add(rotulo);
-      float mm = 0, t = NAN, u = NAN, p = NAN, l = NAN;
+      float mm = 0, t = NAN, u = NAN, p = NAN, l = NAN, v = NAN, r = NAN;
       for (uint8_t f = f0; f < f0 + passo && f < FATIAS_DIA; f++) {
         mm += hoje.chuvaFatiaMm(f);
         float tf = hoje.tempMaxFatiaC(f);
@@ -614,12 +618,17 @@ void historicoHojeParaJson(JsonObject o, const RegistroDia& hoje, const char* co
         if (!isnan(hoje.umidadeFatiaPct(f))) u = hoje.umidadeFatiaPct(f);
         if (!isnan(hoje.pressaoFatiaHpa(f))) p = hoje.pressaoFatiaHpa(f);
         if (!isnan(hoje.luxFatia(f))) l = hoje.luxFatia(f);
+        if (!isnan(hoje.ventoFatiaMs(f))) v = hoje.ventoFatiaMs(f);
+        float rf = hoje.rajadaFatiaMs(f);
+        if (!isnan(rf) && (isnan(r) || rf > r)) r = rf;
       }
       medida(chuva, mm);
       medida(temp, t);
       medida(umid, u);
       medida(press, p);
       medida(luz, l);
+      medida(vento, v);
+      medida(rajada, r);
     }
   }
   o["tempMinC"] = static_cast<const char*>(nullptr);
@@ -644,6 +653,8 @@ void historicoDiasParaJson(JsonObject o, uint16_t nDias, const ResumoDia* resumo
   JsonArray umid = o["umidadePct"].to<JsonArray>();
   JsonArray press = o["pressaoHpa"].to<JsonArray>();
   JsonArray luz = o["lux"].to<JsonArray>();
+  JsonArray vento = o["ventoMs"].to<JsonArray>();
+  JsonArray rajada = o["rajadaMs"].to<JsonArray>();
   uint32_t vezes[NUM_SETORES] = {}, minutos[NUM_SETORES] = {};
   ResumoDia resumoHoje = hoje.resumo(et0HojeMm);
   if (nDias < 1) nDias = 1;
@@ -669,6 +680,8 @@ void historicoDiasParaJson(JsonObject o, uint16_t nDias, const ResumoDia* resumo
       medida(umid, NAN);
       medida(press, NAN);
       medida(luz, NAN);
+      medida(vento, NAN);
+      medida(rajada, NAN);
       continue;
     }
     medida(chuva, r->chuvaMm);
@@ -678,6 +691,8 @@ void historicoDiasParaJson(JsonObject o, uint16_t nDias, const ResumoDia* resumo
     medida(umid, r->umidadePct);
     medida(press, r->pressaoHpa);
     medida(luz, r->luxMax);
+    medida(vento, r->ventoMs);
+    medida(rajada, r->rajadaMaxMs);
     for (uint8_t s = 0; s < NUM_SETORES; s++) {
       vezes[s] += r->vezes[s];
       minutos[s] += r->minutos[s];

@@ -177,12 +177,16 @@ Regras:
   "umidadePct": [64, 71, 58],
   "pressaoHpa": [1011.2, 1009.5, 1012.0],
   "lux": [88000, 54000, 91000],
+  "ventoMs": [2.1, 3.4, null],
+  "rajadaMs": [6.0, 8.2, null],
   "regas": [ { "setor": 1, "nome": "Setor 1", "vezes": 6, "minutos": 210 } ],
   "eventos": [ ["sáb 14:20", "Setor 4 iniciou (programa A, 40 min)"] ]
 }
 ```
 
 Em `hoje`, os rótulos seguem `estacao.climaIntervaloMin`: um ponto a cada 10, 20 ou 30 min (`HH:MM`) ou as 24 horas (com 60). `chuvaMm` soma a chuva do intervalo, `tempMaxC` é a máxima dele e `umidadePct`, `pressaoHpa` e `lux` trazem a média gravada no intervalo, e `tempMinC` e `et0Mm` vêm `null`. Nos períodos de dias, `umidadePct` e `pressaoHpa` são as médias do dia e `lux` é a luz máxima do dia.
+
+`ventoMs` e `rajadaMs` só têm valor com o anemômetro ligado (o vento da previsão não é gravado): em `hoje`, média e maior rajada de cada intervalo; nos dias, vento médio e maior rajada do dia. O CSV de clima leva as duas colunas.
 
 Nos períodos de 7 e 30 dias, os rótulos são o dia da semana ou o dia do mês, e um dia sem leitura vem `null` em `tempMaxC`, `tempMinC` e `et0Mm`. `regas` só traz os setores que regaram. `eventos` traz os mais recentes de hoje, como `["14:20", "Setor 4 regou 40 min"]`.
 

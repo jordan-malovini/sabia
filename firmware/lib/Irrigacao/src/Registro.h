@@ -6,11 +6,12 @@
 //
 // Arquivo do dia (um por dia), uma linha por acontecimento:
 //   C;HH:MM;mm                      chuva num intervalo de 10 min (só se choveu)
-//   T;HH:MM;max;min;umid;pressao;lux   clima de um intervalo (10 a 60 min, ajustável; campo vazio = sem leitura)
+//   T;HH:MM;max;min;umid;pressao;lux;vento;rajada   clima de um intervalo (10 a 60 min, ajustável;
+//                                   campo vazio = sem leitura; vento e rajada em m/s, do anemômetro)
 //   R;HH:MM;setor;segundos          rega encerrada
 //   E;HH:MM;texto                   evento
 // Resumo (um arquivo só), uma linha por dia encerrado:
-//   AAAA-MM-DD;chuva;max;min;et0;v1;m1;...;v8;m8;umid;pressao;luxMax
+//   AAAA-MM-DD;chuva;max;min;et0;v1;m1;...;v8;m8;umid;pressao;luxMax;vento;rajadaMax
 //   (vezes e minutos de cada setor; umidade e pressão médias e luz máxima do
 //   dia vêm no fim e faltam nas linhas antigas)
 
@@ -32,6 +33,7 @@ constexpr uint8_t FATIAS_DIA = 24 * 60 / MIN_POR_FATIA;  // 144
 
 struct Leitura {  // NAN = sem leitura
   float tempC, umidadePct, pressaoHpa, lux;
+  float ventoMs, rajadaMs;  // do anemômetro
   Leitura();
 };
 
@@ -43,6 +45,7 @@ struct Evento {
 // Clima acumulado de uma hora, para a linha T.
 struct HoraClima {
   float tempMaxC, tempMinC, umidadePct, pressaoHpa, lux;
+  float ventoMs, rajadaMs;  // média do vento e maior rajada do intervalo
   HoraClima();
 };
 
@@ -51,6 +54,7 @@ struct ResumoDia {
   float chuvaMm = 0;
   float tempMaxC, tempMinC, et0Mm;  // NAN = sem dado
   float umidadePct, pressaoHpa, luxMax;  // médias do dia e luz máxima; NAN = sem dado
+  float ventoMs, rajadaMaxMs;            // vento médio e maior rajada do dia; NAN = sem anemômetro
   uint16_t vezes[NUM_SETORES] = {};
   uint16_t minutos[NUM_SETORES] = {};
   ResumoDia();
@@ -91,6 +95,12 @@ class RegistroDia {
   float umidadeFatiaPct(uint8_t f) const { return f < FATIAS_DIA ? umidFatia_[f] : NAN; }
   float pressaoFatiaHpa(uint8_t f) const { return f < FATIAS_DIA ? pressFatia_[f] : NAN; }
   float luxFatia(uint8_t f) const { return f < FATIAS_DIA ? luxFatia_[f] : NAN; }
+  float ventoHoraMs(uint8_t hora) const { return hora < 24 ? ventoHora_[hora] : NAN; }
+  float rajadaHoraMs(uint8_t hora) const { return hora < 24 ? rajadaHora_[hora] : NAN; }
+  float ventoFatiaMs(uint8_t f) const { return f < FATIAS_DIA ? ventoFatia_[f] : NAN; }
+  float rajadaFatiaMs(uint8_t f) const { return f < FATIAS_DIA ? rajadaFatia_[f] : NAN; }
+  float ventoMedioMs() const;
+  float rajadaMaxMs() const;
   float umidadeMediaPct() const;
   float pressaoMediaHpa() const;
   float luxMax() const;
@@ -112,6 +122,8 @@ class RegistroDia {
   float chuvaFatia_[FATIAS_DIA];
   float tempMaxFatia_[FATIAS_DIA], tempMinFatia_[FATIAS_DIA];
   float umidFatia_[FATIAS_DIA], pressFatia_[FATIAS_DIA], luxFatia_[FATIAS_DIA];
+  float ventoHora_[24], rajadaHora_[24];
+  float ventoFatia_[FATIAS_DIA], rajadaFatia_[FATIAS_DIA];
   uint16_t vezes_[NUM_SETORES];
   uint32_t segundos_[NUM_SETORES];
   Evento eventos_[MAX_EVENTOS];
