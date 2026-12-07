@@ -9,9 +9,10 @@
 
 namespace sabia {
 
-Leitura::Leitura() : tempC(NAN), umidadePct(NAN), pressaoHpa(NAN), lux(NAN) {}
-HoraClima::HoraClima() : tempMaxC(NAN), tempMinC(NAN), umidadePct(NAN), pressaoHpa(NAN), lux(NAN) {}
-ResumoDia::ResumoDia() : tempMaxC(NAN), tempMinC(NAN), et0Mm(NAN), umidadePct(NAN), pressaoHpa(NAN), luxMax(NAN) {}
+Leitura::Leitura() : tempC(NAN), umidadePct(NAN), pressaoHpa(NAN), lux(NAN), ventoMs(NAN), rajadaMs(NAN) {}
+HoraClima::HoraClima() : tempMaxC(NAN), tempMinC(NAN), umidadePct(NAN), pressaoHpa(NAN), lux(NAN), ventoMs(NAN), rajadaMs(NAN) {}
+ResumoDia::ResumoDia()
+    : tempMaxC(NAN), tempMinC(NAN), et0Mm(NAN), umidadePct(NAN), pressaoHpa(NAN), luxMax(NAN), ventoMs(NAN), rajadaMaxMs(NAN) {}
 
 static float maior(float a, float b) { return isnan(a) ? b : (isnan(b) ? a : (a > b ? a : b)); }
 static float menor(float a, float b) { return isnan(a) ? b : (isnan(b) ? a : (a < b ? a : b)); }
@@ -90,11 +91,13 @@ void RegistroDia::iniciar(uint32_t dia) {
     chuvaHora_[h] = 0;
     tempMaxHora_[h] = tempMinHora_[h] = NAN;
     umidHora_[h] = pressHora_[h] = luxHora_[h] = NAN;
+    ventoHora_[h] = rajadaHora_[h] = NAN;
   }
   for (uint8_t f = 0; f < FATIAS_DIA; f++) {
     chuvaFatia_[f] = 0;
     tempMaxFatia_[f] = tempMinFatia_[f] = NAN;
     umidFatia_[f] = pressFatia_[f] = luxFatia_[f] = NAN;
+    ventoFatia_[f] = rajadaFatia_[f] = NAN;
   }
   for (uint8_t s = 0; s < NUM_SETORES; s++) {
     vezes_[s] = 0;
@@ -138,6 +141,9 @@ void RegistroDia::clima(uint16_t minutoDoDia, const HoraClima& hora, char* linha
   if (!isnan(hora.umidadePct)) umidFatia_[f] = hora.umidadePct;
   if (!isnan(hora.pressaoHpa)) pressFatia_[f] = hora.pressaoHpa;
   if (!isnan(hora.lux)) luxFatia_[f] = hora.lux;
+  if (!isnan(hora.ventoMs)) ventoHora_[h] = ventoFatia_[f] = hora.ventoMs;
+  rajadaHora_[h] = maior(rajadaHora_[h], hora.rajadaMs);
+  rajadaFatia_[f] = maior(rajadaFatia_[f], hora.rajadaMs);
   if (linha != nullptr) {
     char inicio[10];
     prefixo(inicio, 'T', minutoDoDia);
@@ -147,6 +153,10 @@ void RegistroDia::clima(uint16_t minutoDoDia, const HoraClima& hora, char* linha
     m.campo(hora.umidadePct, 0);
     m.campo(hora.pressaoHpa, 1);
     m.campo(hora.lux, 0);
+    if (!isnan(hora.ventoMs) || !isnan(hora.rajadaMs)) {  // sem anemômetro, a linha fica como antes
+      m.campo(hora.ventoMs, 1);
+      m.campo(hora.rajadaMs, 1);
+    }
   }
 }
 
@@ -200,8 +210,8 @@ bool RegistroDia::aplicarLinha(const char* linha) {
   if (n < 8 || copia[1] != ';') return false;
 
   char tipo = copia[0];
-  char* campos[8] = {};
-  uint8_t total = separar(copia, campos, tipo == 'E' ? 3 : 8);
+  char* campos[10] = {};
+  uint8_t total = separar(copia, campos, tipo == 'E' ? 3 : 10);
   uint16_t minuto = 0;
   if (total < 3 || !lerHora(campos[1], minuto)) return false;
 
@@ -216,6 +226,8 @@ bool RegistroDia::aplicarLinha(const char* linha) {
       h.umidadePct = total > 4 ? valor(campos[4]) : NAN;
       h.pressaoHpa = total > 5 ? valor(campos[5]) : NAN;
       h.lux = total > 6 ? valor(campos[6]) : NAN;
+      h.ventoMs = total > 7 ? valor(campos[7]) : NAN;
+      h.rajadaMs = total > 8 ? valor(campos[8]) : NAN;
       clima(minuto, h);
       return true;
     }
@@ -260,6 +272,12 @@ static float mediaDe(const float v[24]) {
 
 float RegistroDia::umidadeMediaPct() const { return mediaDe(umidHora_); }
 float RegistroDia::pressaoMediaHpa() const { return mediaDe(pressHora_); }
+float RegistroDia::ventoMedioMs() const { return mediaDe(ventoHora_); }
+float RegistroDia::rajadaMaxMs() const {
+  float v = NAN;
+  for (float r : rajadaHora_) v = maior(v, r);
+  return v;
+}
 float RegistroDia::luxMax() const {
   float v = NAN;
   for (float l : luxHora_) v = maior(v, l);
@@ -276,6 +294,8 @@ ResumoDia RegistroDia::resumo(float et0Mm) const {
   r.umidadePct = umidadeMediaPct();
   r.pressaoHpa = pressaoMediaHpa();
   r.luxMax = luxMax();
+  r.ventoMs = ventoMedioMs();
+  r.rajadaMaxMs = rajadaMaxMs();
   for (uint8_t s = 0; s < NUM_SETORES; s++) {
     r.vezes[s] = vezes_[s];
     r.minutos[s] = static_cast<uint16_t>((segundos_[s] + 30) / 60);
@@ -320,6 +340,10 @@ void formatarResumo(const ResumoDia& r, char linha[TAMANHO_LINHA]) {
   m.campo(r.umidadePct, 0);
   m.campo(r.pressaoHpa, 1);
   m.campo(r.luxMax, 0);
+  if (!isnan(r.ventoMs) || !isnan(r.rajadaMaxMs)) {  // sem anemômetro, a linha fica como antes
+    m.campo(r.ventoMs, 1);
+    m.campo(r.rajadaMaxMs, 1);
+  }
 }
 
 bool lerResumo(const char* linha, ResumoDia& r) {
@@ -328,8 +352,8 @@ bool lerResumo(const char* linha, ResumoDia& r) {
   size_t n = strlen(copia);
   while (n > 0 && (copia[n - 1] == '\n' || copia[n - 1] == '\r')) copia[--n] = 0;
   constexpr uint8_t BASICOS = 5 + 2 * NUM_SETORES;  // linhas antigas param aqui
-  char* campos[BASICOS + 3] = {};
-  uint8_t total = separar(copia, campos, BASICOS + 3);
+  char* campos[BASICOS + 5] = {};
+  uint8_t total = separar(copia, campos, BASICOS + 5);
   if (total < BASICOS) return false;
   int ano = 0, mes = 0, dia = 0;
   if (sscanf(campos[0], "%d-%d-%d", &ano, &mes, &dia) != 3 || ano < 2000 || ano > 2099 || mes < 1 || mes > 12 || dia < 1 || dia > 31) return false;
@@ -346,6 +370,8 @@ bool lerResumo(const char* linha, ResumoDia& r) {
   if (total > BASICOS) t.umidadePct = valor(campos[BASICOS]);
   if (total > BASICOS + 1) t.pressaoHpa = valor(campos[BASICOS + 1]);
   if (total > BASICOS + 2) t.luxMax = valor(campos[BASICOS + 2]);
+  if (total > BASICOS + 3) t.ventoMs = valor(campos[BASICOS + 3]);
+  if (total > BASICOS + 4) t.rajadaMaxMs = valor(campos[BASICOS + 4]);
   r = t;
   return true;
 }
@@ -358,6 +384,8 @@ void acumular(HoraClima& hora, const Leitura& l, uint16_t& n) {
   hora.umidadePct = media(hora.umidadePct, l.umidadePct);
   hora.pressaoHpa = media(hora.pressaoHpa, l.pressaoHpa);
   hora.lux = media(hora.lux, l.lux);
+  hora.ventoMs = media(hora.ventoMs, l.ventoMs);
+  hora.rajadaMs = maior(hora.rajadaMs, l.rajadaMs);
   n++;
 }
 

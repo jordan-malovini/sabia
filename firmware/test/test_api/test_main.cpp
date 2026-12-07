@@ -276,6 +276,39 @@ void test_ler_ajustes() {
   TEST_ASSERT_EQUAL_UINT16(30, a.sessaoMin);
 }
 
+void test_ler_vento_e_previsao() {
+  JsonDocument doc;
+  configCompleta(doc);
+  TEST_ASSERT_NULL(validarConfig(doc.as<JsonVariantConst>()));
+  doc["setores"][2]["tipo"] = "aspersao";
+  doc["estacao"]["longitude"] = -40.27;
+  doc["previsao"]["vento"]["ativo"] = true;
+  doc["previsao"]["vento"]["limiteMs"] = 5.5;
+  doc["previsao"]["vento"]["esperaMaxMin"] = 90;
+  doc["previsao"]["chuva"]["ativo"] = true;
+  doc["previsao"]["chuva"]["horas"] = 6;
+  doc["anemometro"]["ativo"] = true;
+  doc["anemometro"]["msPorHz"] = 0.34;
+  TEST_ASSERT_NULL(validarConfig(doc.as<JsonVariantConst>()));
+  Ajustes a;
+  lerAjustes(doc.as<JsonVariantConst>(), a);
+  TEST_ASSERT_TRUE(a.controlador.aspersao[2]);
+  TEST_ASSERT_FALSE(a.controlador.aspersao[0]);
+  TEST_ASSERT_TRUE(a.longitude < -40.26f && a.longitude > -40.28f);
+  TEST_ASSERT_TRUE(a.vento.ativo);
+  TEST_ASSERT_TRUE(a.vento.limiteMs > 5.49f && a.vento.limiteMs < 5.51f);
+  TEST_ASSERT_EQUAL_UINT16(90, a.vento.esperaMaxMin);
+  TEST_ASSERT_TRUE(a.chuvaPrevistaAtiva);
+  TEST_ASSERT_EQUAL_UINT8(6, a.chuvaPrevistaHoras);
+  TEST_ASSERT_TRUE(a.anemometroAtivo);
+
+  doc["previsao"]["vento"]["limiteMs"] = 50;
+  TEST_ASSERT_NOT_NULL(validarConfig(doc.as<JsonVariantConst>()));
+  doc["previsao"]["vento"]["limiteMs"] = 4;
+  doc.remove("previsao");  // configuração antiga, sem os campos novos: continua valendo
+  TEST_ASSERT_NULL(validarConfig(doc.as<JsonVariantConst>()));
+}
+
 void test_mesclar_completa_config_antiga() {
   JsonDocument padrao, antiga;
   configPadrao(padrao);
@@ -485,6 +518,7 @@ int main() {
   RUN_TEST(test_config_padrao_e_valida);
   RUN_TEST(test_config_invalida_diz_o_motivo);
   RUN_TEST(test_ler_ajustes);
+  RUN_TEST(test_ler_vento_e_previsao);
   RUN_TEST(test_mesclar_completa_config_antiga);
   RUN_TEST(test_estado_da_rega);
   RUN_TEST(test_fila_inclui_o_setor_que_esta_entrando);

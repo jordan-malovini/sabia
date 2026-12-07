@@ -486,6 +486,13 @@ static void tratarEstado() {
     if (driveUltimoErro()[0] != 0) drive["erro"] = driveUltimoErro();
     else drive["erro"] = static_cast<const char*>(nullptr);
     sistema["rtc"] = temRelogio();
+    sistema["rtcSemBateria"] = relogioPerdeuHora();
+    JsonObject previsao = sistema["previsao"].to<JsonObject>();
+    previsao["ativa"] = previsaoAtiva();
+    if (previsaoIdadeMin() >= 0) previsao["idadeMin"] = previsaoIdadeMin();
+    else previsao["idadeMin"] = static_cast<const char*>(nullptr);
+    previsao["erro"] = previsaoErro()[0] ? previsaoErro() : static_cast<const char*>(nullptr);
+    sistema["anemometro"] = ajustes.anemometroAtivo;
     if (const char* nome = sensoresNomeClima()) sistema["sensorClima"] = nome;
     else sistema["sensorClima"] = static_cast<const char*>(nullptr);
     sistema["ligadoHa"] = static_cast<uint32_t>(esp_timer_get_time() / 1000000LL);
@@ -524,6 +531,19 @@ static void tratarEstado() {
     medida("lux", leitura.lux, 0);
     medida("et0HojeMm", balancoEt0Hoje(), 1);
     medida("chuva24hMm", balancoChuva24hMm(), 1);
+    medida("ventoMs", ventoAgoraMs(false), 1);
+    medida("rajadaMs", ventoAgoraMs(true), 1);
+    if (const char* fonte = ventoFonte()) clima["ventoFonte"] = fonte;
+    else clima["ventoFonte"] = static_cast<const char*>(nullptr);
+    medida("chuvaPrevistaMm", ajustes.chuvaPrevistaAtiva ? previsaoChuvaMm(ajustes.chuvaPrevistaHoras, ajustes.chuvaPrevistaProbPct) : NAN, 1);
+
+    JsonObject vento = doc["vento"].to<JsonObject>();
+    vento["ativo"] = ajustes.vento.ativo;
+    vento["fase"] = nomeFaseVento(ventoFase());
+    vento["esperando"] = controlador.esperandoVento();
+    vento["restanteMin"] = ventoRestanteMin();
+    vento["limiteMs"] = ajustes.vento.limiteMs;
+
     doc["adiandoPorChuva"] = balancoAdiando();
     doc["balancoAtivo"] = ajustes.balancoHidrico && balancoConfiavel();
 
@@ -723,7 +743,7 @@ static bool montarHistorico(JsonDocument& doc) {
 static void tratarHistorico() {
   JsonDocument doc;
   if (!montarHistorico(doc)) {
-    responderJson("{\"rotulos\":[],\"chuvaMm\":[],\"tempMaxC\":[],\"tempMinC\":[],\"et0Mm\":[],\"umidadePct\":[],\"pressaoHpa\":[],\"lux\":[],\"regas\":[],\"eventos\":[]}");
+    responderJson("{\"rotulos\":[],\"chuvaMm\":[],\"tempMaxC\":[],\"tempMinC\":[],\"et0Mm\":[],\"umidadePct\":[],\"pressaoHpa\":[],\"lux\":[],\"ventoMs\":[],\"rajadaMs\":[],\"regas\":[],\"eventos\":[]}");
     return;
   }
   String corpo;
@@ -759,9 +779,10 @@ static void tratarCsv() {
     csv = "periodo;chuva_mm\r\n";
     for (size_t i = 0; i < rotulos.size(); i++) csv += String(rotulos[i] | "") + ';' + numeroCsv(doc["chuvaMm"][i]) + "\r\n";
   } else {
-    csv = "periodo;temp_max_c;temp_min_c;et0_mm\r\n";
+    csv = "periodo;temp_max_c;temp_min_c;et0_mm;vento_ms;rajada_ms\r\n";
     for (size_t i = 0; i < rotulos.size(); i++) {
-      csv += String(rotulos[i] | "") + ';' + numeroCsv(doc["tempMaxC"][i]) + ';' + numeroCsv(doc["tempMinC"][i]) + ';' + numeroCsv(doc["et0Mm"][i]) + "\r\n";
+      csv += String(rotulos[i] | "") + ';' + numeroCsv(doc["tempMaxC"][i]) + ';' + numeroCsv(doc["tempMinC"][i]) + ';' + numeroCsv(doc["et0Mm"][i]) +
+             ';' + numeroCsv(doc["ventoMs"][i]) + ';' + numeroCsv(doc["rajadaMs"][i]) + "\r\n";
     }
   }
   servidor.sendHeader("Content-Disposition", String("attachment; filename=\"sabia-") + tipo + "-" + periodo + ".csv\"");
@@ -800,6 +821,7 @@ static void tarefaWeb(void*) {
     redeTick();
     ntpTick();
     driveTick();
+    previsaoTick();
     delay(2);
   }
 }
@@ -818,7 +840,7 @@ static void tratarTestePinos() {
     {PINO_SDA, "I2C SDA"}, {PINO_SCL, "I2C SCL"},
     {PINO_LCD_CS, "display RS"}, {PINO_LCD_MOSI, "display R/W"}, {PINO_LCD_SCK, "display E"},
     {PINO_ENCODER_A, "encoder A"}, {PINO_ENCODER_B, "encoder B"}, {PINO_ENCODER_BOTAO, "encoder botao"},
-    {PINO_PLUVIOMETRO, "pluviometro"}, {21, "GPIO 21"}, {13, "GPIO 13"},
+    {PINO_PLUVIOMETRO, "pluviometro"}, {21, "GPIO 21"}, {PINO_ANEMOMETRO, "anemometro"},
   };
   // ?baixo=N: o pino N vira saída em 0 V por 30 s, para medir com o multímetro
   // na outra ponta do fio (no módulo). Se lá não der 0 V, o caminho está aberto.

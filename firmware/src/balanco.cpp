@@ -23,6 +23,15 @@ static bool temHora = false;
 class DecisorClima : public Decisor {
  public:
   bool adiarInicio() override {
+    if (ajustes.chuvaPrevistaAtiva) {
+      float prevista = previsaoChuvaMm(ajustes.chuvaPrevistaHoras, ajustes.chuvaPrevistaProbPct);
+      if (!isnan(prevista) && prevista >= ajustes.chuvaPrevistaMm) {
+        char texto[TAMANHO_EVENTO];
+        snprintf(texto, sizeof(texto), "Rega pulada: previsao de %.1f mm em %u h", static_cast<double>(prevista), ajustes.chuvaPrevistaHoras);
+        registrarEvento(texto);
+        return true;
+      }
+    }
     if (!balancoAdiando()) return false;
     char texto[TAMANHO_EVENTO];
     snprintf(texto, sizeof(texto), "Rega adiada: choveu %.1f mm em 24 h", static_cast<double>(balancoChuva24hMm()));

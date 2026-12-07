@@ -12,7 +12,7 @@ Válido para módulos com PSRAM octal (série R8, como o N16R8).
 | Encoder (A, B, botão) | 1, 2, 42 | Capacitor de 100 nF em cada pino |
 | Cartão SD (CS, SCK, MISO, MOSI) | 38, 39, 40, 41 | Barramento SPI separado do display |
 | LED RGB da própria placa | 48 | Indica o estado do sistema |
-| Livres | 13 | Reservados para anemômetro e sensor de fluxo |
+| Anemômetro (reed) | 13 | Pronto no firmware: fios no GPIO 13 e no GND, pull-up interno; ligar em Ajustes > Anemômetro |
 
 ## Pinos evitados
 

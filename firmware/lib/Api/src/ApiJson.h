@@ -18,6 +18,7 @@
 #include "Controlador.h"
 #include "Registro.h"
 #include "Retomada.h"
+#include "Vento.h"
 
 namespace sabia {
 
@@ -42,6 +43,18 @@ struct Ajustes {
   bool adiarPorChuva = true;
   float chuvaAdiarMm = 5.0f;    // chuva em 24 h que adia as regas automáticas
   float latitude;               // NAN = não informada (sem ela não há ET0)
+  float longitude;              // NAN = não informada (sem latitude e longitude não há previsão)
+
+  // Previsão do tempo (Open-Meteo, precisa do Wi-Fi da casa) e vento
+  ConfigVento vento;
+  bool chuvaPrevistaAtiva = false;   // pular o início automático se a previsão for de chuva
+  float chuvaPrevistaMm = 5.0f;      // chuva prevista que pula o início
+  uint8_t chuvaPrevistaHoras = 12;   // nas próximas horas
+  uint8_t chuvaPrevistaProbPct = 70; // só conta a hora com essa chance ou mais
+
+  // Anemômetro de conchas (pulsos no GPIO 13). Ligado, ele substitui o vento da previsão.
+  bool anemometroAtivo = false;
+  float anemometroMsPorHz = 0.667f;  // m/s para cada pulso por segundo (2,4 km/h por Hz é o comum)
   ParametrosSolo solo;
   ParametrosSetor setores[NUM_SETORES];
 

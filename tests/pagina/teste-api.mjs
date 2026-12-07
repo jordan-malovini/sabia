@@ -149,7 +149,7 @@ await ev(`location.hash='#clima'`); await espera(800);
 ok((await texto("#graficosClima")).includes("total 0,4 mm") && (await texto("#graficosClima")).includes("Sem leituras de temperatura"), "clima de hoje sem sensor: chuva aparece e a temperatura avisa que não há leitura");
 ok((await texto("#graficosClima")).includes("Sem leituras de umidade") && (await texto("#graficosClima")).includes("Sem leituras de luz"), "sem sensor, umidade e luz avisam que não há leitura");
 await clicar('#periodosClima [data-p="7d"]'); await espera(800);
-ok(await ev(`document.querySelectorAll('#graficosClima svg polyline, #graficosClima svg circle').length >= 2 && !document.querySelector('#graficosClima').innerHTML.includes('NaN')`), "7 dias com dias sem leitura: a linha tem buracos, sem NaN");
+ok(await ev(`document.querySelectorAll('#graficosClima svg path, #graficosClima svg circle').length >= 2 && !document.querySelector('#graficosClima').innerHTML.includes('NaN')`), "7 dias com dias sem leitura: a linha tem buracos, sem NaN");
 await ev(`location.hash='#historico'`); await espera(800);
 ok((await texto("#tabelaRegas")).includes("Nenhuma rega") && (await texto("#eventos")).includes("Controlador ligado"), "sem regas, a tabela diz isso; eventos aparecem");
 await clicar('#periodos [data-p="7d"]'); await espera(800);

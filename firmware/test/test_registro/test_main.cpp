@@ -218,8 +218,37 @@ void test_lux_do_veml7700() {
   TEST_ASSERT_TRUE(luxDoVeml7700(65535) > 120000);  // alcança o sol pleno
 }
 
+void test_vento_na_linha_e_no_resumo() {
+  RegistroDia d;
+  d.iniciar(diasDesde2000(2026, 12, 7));
+  HoraClima h;
+  h.tempMaxC = 30; h.tempMinC = 29;
+  h.ventoMs = 3.4f; h.rajadaMs = 7.8f;
+  char linha[TAMANHO_LINHA];
+  d.clima(14 * 60 + 10, h, linha);
+  TEST_ASSERT_EQUAL_STRING("T;14:10;30.0;29.0;;;;3.4;7.8", linha);
+
+  RegistroDia relido;
+  relido.iniciar(d.dia());
+  TEST_ASSERT_TRUE(relido.aplicarLinha(linha));
+  TEST_ASSERT_TRUE(perto(3.4f, relido.ventoHoraMs(14)));
+  TEST_ASSERT_TRUE(perto(7.8f, relido.rajadaMaxMs()));
+
+  HoraClima semVento;
+  semVento.tempMaxC = 31; semVento.tempMinC = 30;
+  d.clima(15 * 60, semVento, linha);
+  TEST_ASSERT_EQUAL_STRING("T;15:00;31.0;30.0;;;", linha);  // sem anemômetro, a linha não muda
+
+  ResumoDia r = d.resumo(4.0f), lido;
+  formatarResumo(r, linha);
+  TEST_ASSERT_TRUE(lerResumo(linha, lido));
+  TEST_ASSERT_TRUE(perto(3.4f, lido.ventoMs));
+  TEST_ASSERT_TRUE(perto(7.8f, lido.rajadaMaxMs));
+}
+
 int main(int, char**) {
   UNITY_BEGIN();
+  RUN_TEST(test_vento_na_linha_e_no_resumo);
   RUN_TEST(test_dia_vazio);
   RUN_TEST(test_chuva_soma_por_hora);
   RUN_TEST(test_clima_guarda_maxima_e_minima);

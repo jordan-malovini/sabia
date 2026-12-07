@@ -36,6 +36,7 @@ class Trava {
 
 DadosTela lerDados();
 bool temRelogio();
+bool relogioPerdeuHora();  // o RTC parou numa queda de energia (bateria fraca ou faltando)
 bool acertarRelogio(uint16_t ano, uint8_t mes, uint8_t dia, uint8_t hora, uint8_t minuto, uint8_t segundo);
 void salvarAgenda();
 void pedirReinicio();  // reinicia o ESP daqui a instantes, depois de responder
@@ -91,6 +92,27 @@ uint32_t driveUltimoDiaEnviado();
 const char* driveUltimoErro();
 bool driveEnvioRecente(uint32_t agoraMs);  // um envio começou há menos de 1 min e não falhou
 bool driveFalhou();                        // o último envio não deu certo
+
+// Previsão do tempo pelo Open-Meteo (previsao.cpp). previsaoTick roda na tarefa web.
+void previsaoTick();
+void previsaoAtualizarJa();                    // depois de mudar os ajustes
+float previsaoVentoMs(bool rajada);            // vento de agora pela previsão; NAN sem dado recente
+void previsaoVentoHoras(PrevisaoVento& saida, bool rajada);  // próximas horas (0 = agora)
+float previsaoChuvaMm(uint8_t horas, uint8_t probMinPct);    // chuva prevista; NAN sem dado recente
+bool previsaoAtiva();                          // precisa da previsão (vento ou chuva ligados)
+int previsaoIdadeMin();                        // -1 se nunca chegou
+const char* previsaoErro();                    // "" se a última consulta deu certo
+
+// Anemômetro de conchas no GPIO 13 (anemometro.cpp).
+void anemometroTick(uint32_t agoraMs);
+float anemometroMediaMs();                     // média dos últimos 2 min; NAN desligado
+float anemometroRajadaMs();                    // maior média de 3 s nos últimos 10 min; NAN desligado
+
+// Espera pelo vento na aspersão (main.cpp).
+FaseVento ventoFase();
+float ventoAgoraMs(bool rajada);               // do anemômetro, se ligado; senão da previsão
+const char* ventoFonte();                      // "anemometro", "previsao" ou nullptr sem leitura
+uint32_t ventoRestanteMin();
 
 // LED RGB da placa (led.cpp).
 void ledTick(uint32_t agoraMs, bool regando);

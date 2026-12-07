@@ -19,7 +19,7 @@ from pathlib import Path
 from xml.etree import ElementTree
 
 NS = "{http://schemas.openxmlformats.org/spreadsheetml/2006/main}"
-COLUNAS = ["dia", "tipo", "hora", "valor1", "valor2", "valor3", "valor4", "valor5"]
+COLUNAS = ["dia", "tipo", "hora", "valor1", "valor2", "valor3", "valor4", "valor5", "valor6", "valor7"]
 
 
 def ler_xlsx(caminho):
@@ -280,7 +280,7 @@ function desenhar() {
   } else {
     const comClima = tamanho === 30 ? diasDoPeriodo.map(iso) : dias.filter(d => clima.some(c => c[0] === d));
     tempos = comClima.map(ms);
-    const juntar = [maior, menor, media, media, maior];
+    const juntar = [maior, menor, media, media, maior, media, maior];
     v = i => comClima.map(d => juntar[i](clima.filter(c => c[0] === d).map(c => c[2][i])));
   }
   document.getElementById("graficos").innerHTML = "";
@@ -290,6 +290,7 @@ function desenhar() {
   grafico("Umidade do ar" + (porHora ? "" : " (média do dia)"), "%", tempos, [{nome: "Umidade", cor: "--agua", valores: v(2)}], op);
   grafico("Pressão" + (porHora ? "" : " (média do dia)"), "hPa", tempos, [{nome: "Pressão", cor: "--destaque", valores: v(3)}], op);
   grafico("Luz" + (porHora ? "" : " (pico do dia)"), "lux", tempos, [{nome: "Luz", cor: "--calor", valores: v(4)}], op);
+  grafico("Vento" + (porHora ? "" : " (média e maior rajada do dia)"), "m/s", tempos, [{nome: "Vento", cor: "--agua", valores: v(5)}, {nome: "Rajada", cor: "--calor", valores: v(6)}], op);
   const eixo = mes ? diasDoPeriodo.map(iso) : dias;
   const temposDia = eixo.map(ms), barras = {barras: true, todos: mes};
   grafico("Chuva por dia", "mm", temposDia, [{nome: "Chuva", cor: "--agua", valores: eixo.map(d => D.chuva[d] ?? null)}], barras);

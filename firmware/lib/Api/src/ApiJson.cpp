@@ -6,7 +6,7 @@
 
 namespace sabia {
 
-Ajustes::Ajustes() : latitude(NAN) {}
+Ajustes::Ajustes() : latitude(NAN), longitude(NAN) {}
 
 static const char* const MODOS[] = {"semana", "impares", "pares", "intervalo"};
 static char erro_[112];
@@ -217,8 +217,26 @@ void configPadrao(JsonDocument& doc) {
   estacao["chuvaEfetivaMinMm"] = 2;
   estacao["capacidadeSoloMm"] = 40;
   estacao["latitude"] = static_cast<const char*>(nullptr);
+  estacao["longitude"] = static_cast<const char*>(nullptr);
   estacao["ajusteTempC"] = 0;
   estacao["climaIntervaloMin"] = 10;
+
+  JsonObject previsao = doc["previsao"].to<JsonObject>();
+  JsonObject vento = previsao["vento"].to<JsonObject>();
+  vento["ativo"] = false;
+  vento["limiteMs"] = 4.0;
+  vento["usarRajada"] = false;
+  vento["esperaMaxMin"] = 120;
+  vento["esperaExtraMaxMin"] = 180;
+  JsonObject chuvaPrev = previsao["chuva"].to<JsonObject>();
+  chuvaPrev["ativo"] = false;
+  chuvaPrev["mm"] = 5.0;
+  chuvaPrev["horas"] = 12;
+  chuvaPrev["probPct"] = 70;
+
+  JsonObject anemometro = doc["anemometro"].to<JsonObject>();
+  anemometro["ativo"] = false;
+  anemometro["msPorHz"] = 0.667;
 
   JsonObject relogio = doc["relogio"].to<JsonObject>();
   relogio["ntp"] = true;
@@ -331,6 +349,28 @@ const char* validarConfig(JsonVariantConst c) {
   if (!decimal(estacao["chuvaEfetivaMinMm"], 0.0f, 20.0f)) return "Estação: chuva mínima fora da faixa (0 a 20 mm)";
   if (!decimal(estacao["capacidadeSoloMm"], 5.0f, 300.0f)) return "Estação: capacidade do solo fora da faixa (5 a 300 mm)";
   if (!estacao["latitude"].isNull() && !decimal(estacao["latitude"], -90.0f, 90.0f)) return "Estação: latitude fora da faixa (-90 a 90)";
+  if (!estacao["longitude"].isNull() && !decimal(estacao["longitude"], -180.0f, 180.0f)) return "Estação: longitude fora da faixa (-180 a 180)";
+
+  // Previsão e anemômetro: campos novos, conferidos só quando vêm.
+  JsonVariantConst vento = c["previsao"]["vento"];
+  if (!vento.isNull()) {
+    if (!vento["ativo"].is<bool>() || !vento["usarRajada"].is<bool>()) return "Vento: falta dizer se está ligado e se usa a rajada";
+    if (!decimal(vento["limiteMs"], 1.0f, 20.0f)) return "Vento: limite fora da faixa (1 a 20 m/s)";
+    if (!inteiro(vento["esperaMaxMin"], 10, 600, n)) return "Vento: espera máxima fora da faixa (10 a 600 min)";
+    if (!inteiro(vento["esperaExtraMaxMin"], 0, 720, n)) return "Vento: espera pela queda prevista fora da faixa (0 a 720 min)";
+  }
+  JsonVariantConst chuvaPrev = c["previsao"]["chuva"];
+  if (!chuvaPrev.isNull()) {
+    if (!chuvaPrev["ativo"].is<bool>()) return "Chuva prevista: falta dizer se está ligada";
+    if (!decimal(chuvaPrev["mm"], 0.5f, 100.0f)) return "Chuva prevista: quantidade fora da faixa (0,5 a 100 mm)";
+    if (!inteiro(chuvaPrev["horas"], 1, 48, n)) return "Chuva prevista: horas fora da faixa (1 a 48)";
+    if (!inteiro(chuvaPrev["probPct"], 0, 100, n)) return "Chuva prevista: chance fora da faixa (0 a 100 %)";
+  }
+  JsonVariantConst anemometro = c["anemometro"];
+  if (!anemometro.isNull()) {
+    if (!anemometro["ativo"].is<bool>()) return "Anemômetro: falta dizer se está ligado";
+    if (!decimal(anemometro["msPorHz"], 0.05f, 10.0f)) return "Anemômetro: fator fora da faixa (0,05 a 10 m/s por Hz)";
+  }
   if (!decimal(estacao["ajusteTempC"], -10.0f, 10.0f)) return "Estação: correção da temperatura fora da faixa (-10 a 10)";
   if (!estacao["climaIntervaloMin"].isNull() && !intervaloClimaValido(estacao["climaIntervaloMin"] | 0L))
     return "Estação: intervalo do clima deve ser 10, 20, 30 ou 60 min";
@@ -376,6 +416,7 @@ void lerAjustes(JsonVariantConst c, Ajustes& a) {
     if (duracao > maxMin) duracao = maxMin;
     a.controlador.tempoMaximoSetorS[i] = maxMin * 60UL;
     a.controlador.setorDesativado[i] = !(s["ativo"] | true);
+    a.controlador.aspersao[i] = strcmp(s["tipo"] | "gotejo", "aspersao") == 0;
     a.duracaoPadraoMin[i] = static_cast<uint16_t>(duracao);
     a.setores[i].kc = s["kc"] | 1.0f;
     a.setores[i].taxaMmH = s["taxaMmH"] | 2.5f;
@@ -409,6 +450,22 @@ void lerAjustes(JsonVariantConst c, Ajustes& a) {
   a.adiarPorChuva = c["adiarPorChuva"] | true;
   a.chuvaAdiarMm = c["chuvaAdiarMm"] | 5.0f;
   a.latitude = c["estacao"]["latitude"].is<float>() ? c["estacao"]["latitude"].as<float>() : NAN;
+  a.longitude = c["estacao"]["longitude"].is<float>() ? c["estacao"]["longitude"].as<float>() : NAN;
+
+  JsonVariantConst vento = c["previsao"]["vento"];
+  a.vento.ativo = vento["ativo"] | false;
+  a.vento.limiteMs = vento["limiteMs"] | 4.0f;
+  a.vento.usarRajada = vento["usarRajada"] | false;
+  a.vento.esperaMaxMin = static_cast<uint16_t>(vento["esperaMaxMin"] | 120);
+  a.vento.esperaExtraMaxMin = static_cast<uint16_t>(vento["esperaExtraMaxMin"] | 180);
+  JsonVariantConst chuvaPrev = c["previsao"]["chuva"];
+  a.chuvaPrevistaAtiva = chuvaPrev["ativo"] | false;
+  a.chuvaPrevistaMm = chuvaPrev["mm"] | 5.0f;
+  a.chuvaPrevistaHoras = static_cast<uint8_t>(chuvaPrev["horas"] | 12);
+  a.chuvaPrevistaProbPct = static_cast<uint8_t>(chuvaPrev["probPct"] | 70);
+  a.anemometroAtivo = c["anemometro"]["ativo"] | false;
+  a.anemometroMsPorHz = c["anemometro"]["msPorHz"] | 0.667f;
+  if (a.anemometroMsPorHz < 0.05f || a.anemometroMsPorHz > 10.0f) a.anemometroMsPorHz = 0.667f;
   a.solo.capacidadeMm = c["estacao"]["capacidadeSoloMm"] | 40.0f;
   a.solo.chuvaEfetivaMinMm = c["estacao"]["chuvaEfetivaMinMm"] | 2.0f;
   a.ntp = c["relogio"]["ntp"] | true;
@@ -436,6 +493,7 @@ static const char* nomeFase(Estado e) {
     case Estado::Trocando: return "trocando";
     case Estado::FechandoValvula: return "fechando";
     case Estado::Pausa: return "pausa";
+    case Estado::Pausado: return "pausado";
     case Estado::Ocioso: break;
   }
   return "parado";
@@ -529,6 +587,8 @@ void historicoHojeParaJson(JsonObject o, const RegistroDia& hoje, const char* co
   JsonArray umid = o["umidadePct"].to<JsonArray>();
   JsonArray press = o["pressaoHpa"].to<JsonArray>();
   JsonArray luz = o["lux"].to<JsonArray>();
+  JsonArray vento = o["ventoMs"].to<JsonArray>();
+  JsonArray rajada = o["rajadaMs"].to<JsonArray>();
   if (intervaloMin == 60) {
     for (uint8_t h = 0; h < 24; h++) {
       char rotulo[5];
@@ -539,6 +599,8 @@ void historicoHojeParaJson(JsonObject o, const RegistroDia& hoje, const char* co
       medida(umid, hoje.umidadeHoraPct(h));
       medida(press, hoje.pressaoHoraHpa(h));
       medida(luz, hoje.luxHora(h));
+      medida(vento, hoje.ventoHoraMs(h));
+      medida(rajada, hoje.rajadaHoraMs(h));
     }
   } else {
     // Um ponto por intervalo, juntando as fatias de 10 min dele.
@@ -548,7 +610,7 @@ void historicoHojeParaJson(JsonObject o, const RegistroDia& hoje, const char* co
       uint16_t minuto = static_cast<uint16_t>(f0) * MIN_POR_FATIA;
       snprintf(rotulo, sizeof(rotulo), "%02u:%02u", minuto / 60, minuto % 60);
       rotulos.add(rotulo);
-      float mm = 0, t = NAN, u = NAN, p = NAN, l = NAN;
+      float mm = 0, t = NAN, u = NAN, p = NAN, l = NAN, v = NAN, r = NAN;
       for (uint8_t f = f0; f < f0 + passo && f < FATIAS_DIA; f++) {
         mm += hoje.chuvaFatiaMm(f);
         float tf = hoje.tempMaxFatiaC(f);
@@ -556,12 +618,17 @@ void historicoHojeParaJson(JsonObject o, const RegistroDia& hoje, const char* co
         if (!isnan(hoje.umidadeFatiaPct(f))) u = hoje.umidadeFatiaPct(f);
         if (!isnan(hoje.pressaoFatiaHpa(f))) p = hoje.pressaoFatiaHpa(f);
         if (!isnan(hoje.luxFatia(f))) l = hoje.luxFatia(f);
+        if (!isnan(hoje.ventoFatiaMs(f))) v = hoje.ventoFatiaMs(f);
+        float rf = hoje.rajadaFatiaMs(f);
+        if (!isnan(rf) && (isnan(r) || rf > r)) r = rf;
       }
       medida(chuva, mm);
       medida(temp, t);
       medida(umid, u);
       medida(press, p);
       medida(luz, l);
+      medida(vento, v);
+      medida(rajada, r);
     }
   }
   o["tempMinC"] = static_cast<const char*>(nullptr);
@@ -586,6 +653,8 @@ void historicoDiasParaJson(JsonObject o, uint16_t nDias, const ResumoDia* resumo
   JsonArray umid = o["umidadePct"].to<JsonArray>();
   JsonArray press = o["pressaoHpa"].to<JsonArray>();
   JsonArray luz = o["lux"].to<JsonArray>();
+  JsonArray vento = o["ventoMs"].to<JsonArray>();
+  JsonArray rajada = o["rajadaMs"].to<JsonArray>();
   uint32_t vezes[NUM_SETORES] = {}, minutos[NUM_SETORES] = {};
   ResumoDia resumoHoje = hoje.resumo(et0HojeMm);
   if (nDias < 1) nDias = 1;
@@ -611,6 +680,8 @@ void historicoDiasParaJson(JsonObject o, uint16_t nDias, const ResumoDia* resumo
       medida(umid, NAN);
       medida(press, NAN);
       medida(luz, NAN);
+      medida(vento, NAN);
+      medida(rajada, NAN);
       continue;
     }
     medida(chuva, r->chuvaMm);
@@ -620,6 +691,8 @@ void historicoDiasParaJson(JsonObject o, uint16_t nDias, const ResumoDia* resumo
     medida(umid, r->umidadePct);
     medida(press, r->pressaoHpa);
     medida(luz, r->luxMax);
+    medida(vento, r->ventoMs);
+    medida(rajada, r->rajadaMaxMs);
     for (uint8_t s = 0; s < NUM_SETORES; s++) {
       vezes[s] += r->vezes[s];
       minutos[s] += r->minutos[s];

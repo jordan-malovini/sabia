@@ -47,7 +47,7 @@ function somarLinha(r, linha) {
   const numero = function (v) { return v === "" || v === undefined || isNaN(Number(v)) ? null : Number(v); };
   if (!(dia in r.chuva)) r.chuva[dia] = 0;
   if (tipo === "chuva") r.chuva[dia] += numero(linha[3]) || 0;
-  else if (tipo === "clima") r.clima.push([dia, hora, [3, 4, 5, 6, 7].map(function (i) { return numero(linha[i]); })]);
+  else if (tipo === "clima") r.clima.push([dia, hora, [3, 4, 5, 6, 7, 8, 9].map(function (i) { return numero(linha[i]); })]);
   else if (tipo === "rega") {
     const setor = numero(linha[3]), segundos = numero(linha[4]);
     if (setor !== null && segundos !== null) r.regas.push([dia, setor, segundos / 60]);

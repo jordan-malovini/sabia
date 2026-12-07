@@ -16,6 +16,7 @@
 #include <Arduino.h>
 #include <Wire.h>
 
+#include "Filtro.h"
 #include "pinos.h"
 #include "sistema.h"
 
@@ -29,6 +30,10 @@ constexpr uint32_t INTERVALO_LEITURA_MS = 10000;
 constexpr uint32_t INTERVALO_PROCURA_MS = 60000;
 
 enum class ChipClima : uint8_t { Nenhum, Bme280, Bmp280 };
+
+// Leituras que saltam mais do que o clima varia são descartadas (ver Filtro.h).
+static FiltroSalto filtroTemp(1.5f, 1.5f), filtroUmid(8.0f, 5.0f), filtroPress(1.0f, 1.0f);
+static bool pularPrimeira = false;  // a primeira medida depois de achar o sensor pode vir errada
 
 static Adafruit_BME280 bme;
 static Adafruit_BMP280 bmp(&Wire);
@@ -89,7 +94,13 @@ static float lerVeml() {
 
 static void procurar() {
   ultimaProcuraMs = millis();
-  if (!temBme) temBme = iniciarBme();
+  if (!temBme) {
+    temBme = iniciarBme();
+    if (temBme) {
+      pularPrimeira = true;
+      filtroTemp.reiniciar(); filtroUmid.reiniciar(); filtroPress.reiniciar();
+    }
+  }
   if (!temVeml) temVeml = iniciarVeml();
 }
 
@@ -138,10 +149,15 @@ bool sensoresTick(uint32_t agoraMs) {
   if (temBme && !mediu) temBme = false;  // não respondeu: procura de novo depois
   if (mediu) {
     // Fora da faixa do sensor é falha de leitura, não clima.
-    if (!isnan(t) && t > -40 && t < 85) l.tempC = t + ajustes.ajusteTempC;
-    if (!isnan(u) && u >= 0 && u <= 100) l.umidadePct = u;
-    if (!isnan(p) && p > 30000 && p < 110000) l.pressaoHpa = p / 100.0f;
-    if (isnan(l.tempC)) temBme = false;  // parou de responder: procura de novo depois
+    bool valida = !isnan(t) && t > -40 && t < 85;
+    if (valida && pularPrimeira) {
+      pularPrimeira = false;
+    } else {
+      if (valida) l.tempC = filtroTemp.filtrar(t + ajustes.ajusteTempC, agoraMs);
+      if (!isnan(u) && u >= 0 && u <= 100) l.umidadePct = filtroUmid.filtrar(u, agoraMs);
+      if (!isnan(p) && p > 30000 && p < 110000) l.pressaoHpa = filtroPress.filtrar(p / 100.0f, agoraMs);
+    }
+    if (!valida) temBme = false;  // parou de responder: procura de novo depois
   }
   if (temVeml) {
     l.lux = lerVeml();
