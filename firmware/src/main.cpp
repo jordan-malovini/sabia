@@ -536,7 +536,9 @@ void setup() {
   temRtc = rtc.begin(&Wire);
   // O DS3231 marca quando o relógio parou. Com energia na placa ele não para:
   // se parou, foi numa queda de energia com a bateria fraca ou sem bateria.
-  rtcPerdeuHora = temRtc && rtc.lostPower();
+#ifndef SABIA_SIMULADOR
+  rtcPerdeuHora = temRtc && rtc.lostPower();  // o DS1307 do Wokwi não tem essa marca
+#endif
 
   pinMode(PINO_PLUVIOMETRO, INPUT_PULLUP);
   attachInterrupt(digitalPinToInterrupt(PINO_PLUVIOMETRO), isrPluviometro, FALLING);
