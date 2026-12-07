@@ -88,7 +88,7 @@ function grafico(titulo, unidade, tempos, series, op) {
     el("text", {x: E - 6, y: y(v) + 4, "text-anchor": "end"}, svg).textContent = br(v, casas);
   }
   const rotulo = i => op.categorias ? tempos[i] : op.hora ? comHora(tempos[i]) : curto(tempos[i]);
-  const pulo = op.todos ? 1 : Math.max(1, Math.ceil(n / 16));
+  const pulo = op.todos ? Math.max(1, Math.round(n / 24)) : Math.max(1, Math.ceil(n / 16));  // no Dia com pontos de 10 min: um rótulo por hora
   for (let i = 0; i < n; i += pulo) {
     if (op.hora && !op.todos) break;
     el("text", {x: Math.min(L - 18, Math.max(E + 14, x(i))), y: A - 8, "text-anchor": "middle"}, svg).textContent = op.hora && op.todos ? new Date(tempos[i]).toISOString().slice(11, 13) + "h" : rotulo(i);
@@ -154,11 +154,17 @@ function desenhar() {
   const diasDoPeriodo = [];
   for (let d = Math.max(ini, primeiro); d <= ate; d += DIA) diasDoPeriodo.push(d);
   const iso = d => new Date(d).toISOString().slice(0, 10);
+  // "13:10" -> 790 (minuto do dia). O clima pode vir de hora em hora ou a cada 10, 20 ou 30 min.
+  const minutos = h => { const p = String(h).split(":"); return parseInt(p[0], 10) * 60 + (parseInt(p[1], 10) || 0); };
   if (tamanho === 1) {
-    tempos = Array.from({length: 24}, (_, h) => ate + h * 36e5);
-    v = i => tempos.map((_, h) => { const c = clima.find(c => parseInt(c[1], 10) === h); return c ? c[2][i] : null; });
+    // O dia inteiro no menor intervalo gravado (mínimo 10 min), com buraco onde não houve leitura.
+    let passo = 60;
+    const mins = clima.map(c => minutos(c[1])).sort((a, b) => a - b);
+    for (let k = 1; k < mins.length; k++) if (mins[k] > mins[k - 1]) passo = Math.min(passo, Math.max(10, mins[k] - mins[k - 1]));
+    tempos = Array.from({length: Math.ceil(1440 / passo)}, (_, k) => ate + k * passo * 6e4);
+    v = i => tempos.map((_, k) => { const c = clima.find(c => minutos(c[1]) === k * passo); return c ? c[2][i] : null; });
   } else if (porHora) {
-    tempos = clima.map(c => ms(c[0]) + parseInt(c[1], 10) * 36e5);
+    tempos = clima.map(c => ms(c[0]) + minutos(c[1]) * 6e4);
     v = i => col(i);
   } else {
     const comClima = tamanho === 30 ? diasDoPeriodo.map(iso) : dias.filter(d => clima.some(c => c[0] === d));

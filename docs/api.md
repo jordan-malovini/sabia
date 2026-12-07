@@ -120,7 +120,7 @@ Resposta: `200 {"ok": true}`, ou `400` com o motivo em texto (por exemplo, "Esse
       "janela": ["00:00", "23:59"], "fator": 1.0
     }
   ],
-  "estacao": { "mmPorBasculada": 0.2, "chuvaEfetivaMinMm": 2, "capacidadeSoloMm": 40, "latitude": null, "ajusteTempC": 0 },
+  "estacao": { "mmPorBasculada": 0.2, "chuvaEfetivaMinMm": 2, "capacidadeSoloMm": 40, "latitude": null, "ajusteTempC": 0, "climaIntervaloMin": 10 },
   "relogio": { "ntp": true, "fuso": "America/Sao_Paulo" },
   "rede": { "wifiNome": "", "wifiSenha": "", "apNome": "SABIA", "apSenha": "", "apSempre": false },
   "registro": { "drive": false, "driveUrl": "", "envioHoras": 24, "diasNoCartao": 7 },
@@ -138,6 +138,7 @@ Regras:
 - `dias` começa no domingo (índice 0).
 - `duracaoMin` do setor é a duração padrão para ligar na mão e para o ciclo de teste. Os tempos da agenda ficam nos programas.
 - `registro.envioHoras`: de 0,1 a 168, aceita fração (0,1 h = 6 min).
+- `estacao.climaIntervaloMin`: 10, 20, 30 ou 60. De quanto em quanto tempo a média do clima (temperatura, umidade, pressão e luz) vai para o registro (linha `T`). Com menos de 60, o `historico?periodo=hoje` traz um ponto por intervalo, com rótulos `HH:MM`; com 60, um por hora (`0h` a `23h`). Ausente vale 10.
 - `retomada`: ver `docs/decisoes/2026-11-13-retomada-apos-queda-de-energia.md`.
 - **Senhas nunca saem do ESP.** No `GET`, `rede.wifiSenha` e `rede.apSenha` voltam vazias. No `PUT`, uma senha vazia significa "manter a atual".
 - Para trocar a senha da página, o `PUT` traz `seguranca.novaSenha`. Esse campo não é guardado como texto e não volta no `GET`.
@@ -167,7 +168,7 @@ Regras:
 }
 ```
 
-Em `hoje`, os rótulos são as 24 horas, `tempMaxC`, `umidadePct`, `pressaoHpa` e `lux` trazem o valor de cada hora, e `tempMinC` e `et0Mm` vêm `null`. Nos períodos de dias, `umidadePct` e `pressaoHpa` são as médias do dia e `lux` é a luz máxima do dia.
+Em `hoje`, os rótulos seguem `estacao.climaIntervaloMin`: um ponto a cada 10, 20 ou 30 min (`HH:MM`) ou as 24 horas (com 60). `chuvaMm` soma a chuva do intervalo, `tempMaxC` é a máxima dele e `umidadePct`, `pressaoHpa` e `lux` trazem a média gravada no intervalo, e `tempMinC` e `et0Mm` vêm `null`. Nos períodos de dias, `umidadePct` e `pressaoHpa` são as médias do dia e `lux` é a luz máxima do dia.
 
 Nos períodos de 7 e 30 dias, os rótulos são o dia da semana ou o dia do mês, e um dia sem leitura vem `null` em `tempMaxC`, `tempMinC` e `et0Mm`. `regas` só traz os setores que regaram. `eventos` traz os mais recentes de hoje, como `["14:20", "Setor 4 regou 40 min"]`.
 

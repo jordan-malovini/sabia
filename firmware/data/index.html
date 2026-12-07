@@ -381,7 +381,7 @@ function configPadrao() {
     balancoHidrico: true, adiarPorChuva: true, chuvaAdiarMm: 5,
     bomba: { usar: true, atrasoLigarS: 2, atrasoFecharS: 1, sobreposicaoS: 2, pausaEntreSetoresS: 3 },
     setores,
-    estacao: { mmPorBasculada: 0.2, chuvaEfetivaMinMm: 2, capacidadeSoloMm: 40, latitude: null, ajusteTempC: 0 },
+    estacao: { mmPorBasculada: 0.2, chuvaEfetivaMinMm: 2, capacidadeSoloMm: 40, latitude: null, ajusteTempC: 0, climaIntervaloMin: 10 },
     relogio: { ntp: true, fuso: "America/Sao_Paulo" },
     rede: { wifiNome: "", wifiSenha: "", apNome: "SABIA", apSenha: "", apSempre: false },
     registro: { drive: false, driveUrl: "", envioHoras: 24, diasNoCartao: 7 },
@@ -1053,7 +1053,10 @@ function htmlAjustes() {
       ${campoNumero("estacao.chuvaEfetivaMinMm", "Chuva mínima que conta", "mm", 'min="0" max="20" step="0.5"', "Chuvas menores que isso não entram no saldo.")}
       ${campoNumero("estacao.capacidadeSoloMm", "Capacidade de água do solo", "mm", 'min="5" max="300" step="1"', "Limite máximo do saldo.")}
       ${campoNumero("estacao.latitude", "Latitude do local", "°", 'min="-90" max="90" step="any" placeholder="ex.: -14.7900"', "Usada no cálculo da radiação (Ra). Sul é negativo.")}
-      ${campoNumero("estacao.ajusteTempC", "Correção da temperatura", "°C", 'min="-10" max="10" step="0.1"', "Para alinhar o BME280 com um termômetro de referência.")}`),
+      ${campoNumero("estacao.ajusteTempC", "Correção da temperatura", "°C", 'min="-10" max="10" step="0.1"', "Para alinhar o BME280 com um termômetro de referência.")}
+      <div class="campo"><label>Gravar o clima a cada</label><select data-cfg="estacao.climaIntervaloMin" data-num>
+        ${[10, 20, 30, 60].map(m => `<option value="${m}">${m === 60 ? "1 hora" : m + " min"}</option>`).join("")}</select>
+        <p class="ajuda">Temperatura, umidade, pressão e luz: cada ponto do gráfico do dia é a média desse intervalo. Menor = mais detalhe e arquivo maior.</p></div>`),
     grupo("Data e hora", "relógio do controlador", `
       ${campoInterruptor("relogio.ntp", "Acertar pela internet (NTP)", "Sem internet, o relógio (RTC) continua valendo.")}
       <div class="campo"><label>Fuso horário</label><select data-cfg="relogio.fuso">
@@ -1157,7 +1160,7 @@ function ligarAjustes(raiz) {
     const el = ev.target;
     if (el.dataset.cfg) {
       let v = el.type === "checkbox" ? el.checked : el.value;
-      if (el.type === "number") v = el.value === "" ? null : Number(el.value);
+      if (el.type === "number" || "num" in el.dataset) v = el.value === "" ? null : Number(el.value);
       if (el.type === "time" && v === "") v = null;
       definir(estadoApp.rascunho, el.dataset.cfg, v);
       if (el.dataset.cfg.endsWith(".nome") || el.dataset.cfg.endsWith(".duracaoMin")) preencherResumoSetores();

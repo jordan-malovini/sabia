@@ -19,7 +19,7 @@ const fake = {
     bomba: { usar: true, atrasoLigarS: 2, atrasoFecharS: 1, sobreposicaoS: 2, pausaEntreSetoresS: 3 },
     setores: Array.from({ length: 8 }, (_, i) => ({ nome: `Setor ${i + 1}`, ativo: true, tipo: "gotejo", duracaoMin: 25, kc: 1, taxaMmH: 2.5,
       eficienciaPct: 90, deficitMinMm: 3, tempoMaxMin: 60, janela: ["00:00", "23:59"], fator: 1 })),
-    estacao: { mmPorBasculada: 0.2, chuvaEfetivaMinMm: 2, capacidadeSoloMm: 40, latitude: null, ajusteTempC: 0 },
+    estacao: { mmPorBasculada: 0.2, chuvaEfetivaMinMm: 2, capacidadeSoloMm: 40, latitude: null, ajusteTempC: 0, climaIntervaloMin: 10 },
     relogio: { ntp: false, fuso: "America/Sao_Paulo" },
     rede: { wifiNome: "casa", wifiSenha: "", apNome: "SABIA", apSenha: "", apSempre: false },
     registro: { drive: false, driveUrl: "", envioHoras: 24, diasNoCartao: 7 },
