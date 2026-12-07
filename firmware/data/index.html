@@ -107,7 +107,8 @@ h1,h2,h3,p{margin:0}
 .graficos{display:grid;gap:12px}
 @media (min-width:900px){.graficos{grid-template-columns:1fr 1fr}}
 .grafico h3{font-size:15px;font-weight:600;margin-bottom:8px}
-.grafico svg{width:100%;height:auto;display:block}
+.grafico svg{width:100%;height:auto;display:block;touch-action:pan-y}
+.grafico .dica{min-height:1.4em;margin-top:2px}
 .legenda{display:flex;gap:14px;font-size:12px;color:var(--suave);margin-top:6px}
 .legenda i{display:inline-block;width:10px;height:10px;border-radius:2px;margin-right:4px;vertical-align:-1px}
 table{width:100%;border-collapse:collapse;font-size:13px}
@@ -381,7 +382,7 @@ function configPadrao() {
     balancoHidrico: true, adiarPorChuva: true, chuvaAdiarMm: 5,
     bomba: { usar: true, atrasoLigarS: 2, atrasoFecharS: 1, sobreposicaoS: 2, pausaEntreSetoresS: 3 },
     setores,
-    estacao: { mmPorBasculada: 0.2, chuvaEfetivaMinMm: 2, capacidadeSoloMm: 40, latitude: null, ajusteTempC: 0 },
+    estacao: { mmPorBasculada: 0.2, chuvaEfetivaMinMm: 2, capacidadeSoloMm: 40, latitude: null, ajusteTempC: 0, climaIntervaloMin: 10 },
     relogio: { ntp: true, fuso: "America/Sao_Paulo" },
     rede: { wifiNome: "", wifiSenha: "", apNome: "SABIA", apSenha: "", apSempre: false },
     registro: { drive: false, driveUrl: "", envioHoras: 24, diasNoCartao: 7 },
@@ -860,49 +861,146 @@ function confirmar(titulo, texto, rotulo, acao) {
 /* ---------------------------------------------------------------------
    Histórico (gráficos em SVG puro)
    --------------------------------------------------------------------- */
-function graficoBarras(valores, rotulos, cor, opcoes = {}) {
-  const L = 330, A = 150, base = 120, topo = 14;
-  valores = valores.map(v => v ?? 0);
-  const max = Math.max(opcoes.minMax || 1, ...valores);
-  const passo = L / valores.length, larg = Math.max(3, passo * 0.62);
-  const cadaRot = Math.ceil(valores.length / 7);
-  let s = `<svg viewBox="0 0 ${L} ${A}" role="img" aria-label="${esc(opcoes.descricao || "")}">`;
-  s += `<line x1="0" y1="${base}" x2="${L}" y2="${base}" stroke="#CFC9B8"/>`;
-  valores.forEach((v, i) => {
-    const h = (v / max) * (base - topo), x = i * passo + (passo - larg) / 2;
-    if (v > 0) s += `<rect x="${x.toFixed(1)}" y="${(base - h).toFixed(1)}" width="${larg.toFixed(1)}" height="${h.toFixed(1)}" rx="2" fill="${cor}"><title>${esc(rotulos[i])}: ${num(v)}</title></rect>`;
-    if (v === max && v > 0) s += `<text x="${(x + larg / 2).toFixed(1)}" y="${(base - h - 4).toFixed(1)}" font-size="11" fill="#55635B" text-anchor="middle">${num(v)}</text>`;
-    if (i % cadaRot === 0 || i === valores.length - 1) s += `<text x="${(i * passo + passo / 2).toFixed(1)}" y="140" font-size="11" fill="#55635B" text-anchor="middle">${esc(rotulos[i])}</text>`;
+// Gráficos em SVG puro. Passando o mouse (ou o dedo) aparece a linha-guia e o valor do ponto,
+// como no painel do PC. Os dados de cada gráfico ficam em GRAFICOS[id] para o evento achar.
+const GRAFICOS = [];
+const G = { L: 340, A: 160, E: 34, D: 6, T: 10, B: 24 };  // largura, altura e margens (esquerda com a escala)
+
+// "14:10" ou "14h" -> {h, m}; null se não for horário.
+const horaRotulo = r => { const m = /^(\d{1,2})(?::(\d{2})|h)$/.exec(r); return m ? { h: +m[1], m: m[2] ? +m[2] : 0 } : null; };
+
+// Rótulos do eixo de baixo: no dia, 0h, 3h, 6h...; nos outros, uns 7 espalhados. Sem cortar nas pontas.
+function eixoX(rotulos, x) {
+  const doDia = rotulos.length >= 24 && rotulos.every(r => horaRotulo(r));
+  const cada = Math.ceil(rotulos.length / 7);
+  let s = "";
+  rotulos.forEach((r, i) => {
+    let texto = null;
+    if (doDia) { const t = horaRotulo(r); if (t.m === 0 && t.h % 3 === 0) texto = `${t.h}h`; }
+    else if (i % cada === 0) texto = r;
+    if (texto == null) return;
+    const xi = x(i), ancora = xi < G.E + 10 ? "start" : xi > G.L - G.D - 10 ? "end" : "middle";
+    s += `<text x="${xi.toFixed(1)}" y="${G.A - 6}" font-size="10" fill="#55635B" text-anchor="${ancora}">${esc(texto)}</text>`;
   });
-  return s + "</svg>";
+  return s;
+}
+
+// Escala da esquerda: 5 linhas com valores redondos.
+function escalaY(lo, hi, y, casas) {
+  let s = "";
+  for (let k = 0; k <= 4; k++) {
+    const v = lo + (hi - lo) * k / 4, yy = y(v).toFixed(1);
+    s += `<line x1="${G.E}" x2="${G.L - G.D}" y1="${yy}" y2="${yy}" stroke="${k ? "#ECE8DD" : "#CFC9B8"}"/>`;
+    s += `<text x="${G.E - 4}" y="${(+yy + 3).toFixed(1)}" font-size="9" fill="#55635B" text-anchor="end">${num(v, casas)}</text>`;
+  }
+  return s;
+}
+
+// Curva suave que não passa do valor real (monotônica), a mesma do painel.
+function curvaSuave(p) {
+  if (p.length < 2) return "";
+  const n = p.length, d = [], m = [];
+  for (let i = 0; i < n - 1; i++) d.push((p[i + 1][1] - p[i][1]) / (p[i + 1][0] - p[i][0]));
+  m.push(d[0]);
+  for (let i = 1; i < n - 1; i++) m.push(d[i - 1] * d[i] <= 0 ? 0 : 2 / (1 / d[i - 1] + 1 / d[i]));
+  m.push(d[n - 2]);
+  let s = `M${p[0][0].toFixed(1)},${p[0][1].toFixed(1)}`;
+  for (let i = 0; i < n - 1; i++) {
+    const h = (p[i + 1][0] - p[i][0]) / 3;
+    s += `C${(p[i][0] + h).toFixed(1)},${(p[i][1] + m[i] * h).toFixed(1)} ${(p[i + 1][0] - h).toFixed(1)},${(p[i + 1][1] - m[i + 1] * h).toFixed(1)} ${p[i + 1][0].toFixed(1)},${p[i + 1][1].toFixed(1)}`;
+  }
+  return s;
+}
+
+function registrarGrafico(dados) {
+  GRAFICOS.push(dados);
+  return GRAFICOS.length - 1;
+}
+
+function svgGrafico(id, desc, corpo) {
+  return `<div class="graf"><svg data-g="${id}" viewBox="0 0 ${G.L} ${G.A}" role="img" aria-label="${esc(desc || "")}">${corpo}` +
+    `<line class="guia" y1="${G.T}" y2="${G.A - G.B}" stroke="#8A948E" stroke-dasharray="3 3" visibility="hidden"/><g class="marcas"></g></svg>` +
+    `<p class="dica suave pequeno">&nbsp;</p></div>`;
+}
+
+function graficoBarras(valores, rotulos, cor, opcoes = {}) {
+  valores = valores.map(v => v ?? 0);
+  const max = Math.max(opcoes.minMax || 1, ...valores) * 1.1;
+  const n = valores.length, passo = (G.L - G.E - G.D) / n, larg = Math.max(1.5, passo * 0.62);
+  const x = i => G.E + passo * (i + 0.5);
+  const y = v => G.T + (G.A - G.T - G.B) * (1 - v / max);
+  const casas = max > 1000 ? 0 : 1;
+  let s = escalaY(0, max, y, casas);
+  valores.forEach((v, i) => {
+    if (v > 0) s += `<rect x="${(x(i) - larg / 2).toFixed(1)}" y="${y(v).toFixed(1)}" width="${larg.toFixed(1)}" height="${(y(0) - y(v)).toFixed(1)}" rx="1.5" fill="${cor}"/>`;
+  });
+  s += eixoX(rotulos, x);
+  const id = registrarGrafico({ x: Array.from({ length: n }, (_, i) => x(i)), rotulos, series: [{ valores, cor, nome: opcoes.nome || "" }], unidade: opcoes.unidade || "", casas, y });
+  return svgGrafico(id, opcoes.descricao, s);
 }
 
 function graficoLinhas(series, rotulos, opcoes = {}) {
-  const L = 330, A = 150, base = 120, topo = 12;
-  // Valores nulos (hora ou dia sem leitura) viram um buraco na linha.
+  // Valores nulos (sem leitura) viram buraco; um buraco curto (até 1/24 do período) é ligado pela curva.
   const todos = series.flatMap(s => s.valores).filter(v => v != null);
   if (!todos.length) return `<p class="suave pequeno">${esc(opcoes.vazio || "Sem leituras de temperatura neste período.")}</p>`;
   const folga = opcoes.folga ?? 1;
-  const min = Math.floor(Math.min(...todos) - folga), max = Math.ceil(Math.max(...todos) + folga);
-  const passo = L / rotulos.length, y = v => base - ((v - min) / (max - min)) * (base - topo);
-  const cadaRot = Math.ceil(rotulos.length / 7);
-  let s = `<svg viewBox="0 0 ${L} ${A}" role="img" aria-label="${esc(opcoes.descricao || "")}">`;
-  s += `<line x1="0" y1="${base}" x2="${L}" y2="${base}" stroke="#CFC9B8"/>`;
-  s += `<text x="2" y="${topo + 4}" font-size="10" fill="#55635B">${max}</text><text x="2" y="${base - 3}" font-size="10" fill="#55635B">${min}</text>`;
+  let lo = Math.floor(Math.min(...todos) - folga), hi = Math.ceil(Math.max(...todos) + folga);
+  if (hi - lo < 4) { const meio = (hi + lo) / 2; lo = Math.floor(meio - 2); hi = Math.ceil(meio + 2); }
+  const n = rotulos.length, passo = (G.L - G.E - G.D) / n;
+  const x = i => G.E + passo * (i + 0.5);
+  const y = v => G.T + (G.A - G.T - G.B) * (1 - (v - lo) / (hi - lo));
+  const casas = hi - lo >= 40 ? 0 : 1, pulo = Math.max(1, Math.round(n / 24));
+  let s = escalaY(lo, hi, y, casas);
   for (const se of series) {
-    let trecho = [];
+    let trecho = [], ultimo = -1;
     const fechar = () => {
-      if (trecho.length === 1) s += `<circle cx="${trecho[0].split(",")[0]}" cy="${trecho[0].split(",")[1]}" r="2.5" fill="${se.cor}"/>`;
-      else if (trecho.length) s += `<polyline points="${trecho.join(" ")}" fill="none" stroke="${se.cor}" stroke-width="2.5" stroke-linejoin="round"/>`;
+      if (trecho.length === 1) s += `<circle cx="${trecho[0][0].toFixed(1)}" cy="${trecho[0][1].toFixed(1)}" r="2.5" fill="${se.cor}"/>`;
+      else if (trecho.length) s += `<path d="${curvaSuave(trecho)}" fill="none" stroke="${se.cor}" stroke-width="2.2" stroke-linecap="round"/>`;
       trecho = [];
     };
-    se.valores.forEach((v, i) => { if (v == null) fechar(); else trecho.push(`${(i * passo + passo / 2).toFixed(1)},${y(v).toFixed(1)}`); });
+    se.valores.forEach((v, i) => {
+      if (v == null) return;
+      if (ultimo >= 0 && i - ultimo > pulo) fechar();
+      trecho.push([x(i), y(v)]);
+      ultimo = i;
+    });
     fechar();
-    if (se.valores.length <= 10) se.valores.forEach((v, i) => { if (v != null) s += `<circle cx="${(i * passo + passo / 2).toFixed(1)}" cy="${y(v).toFixed(1)}" r="3" fill="${se.cor}"><title>${esc(rotulos[i])}: ${num(v)}</title></circle>`; });
   }
-  rotulos.forEach((r, i) => { if (i % cadaRot === 0 || i === rotulos.length - 1) s += `<text x="${(i * passo + passo / 2).toFixed(1)}" y="140" font-size="11" fill="#55635B" text-anchor="middle">${esc(r)}</text>`; });
-  return s + "</svg>";
+  s += eixoX(rotulos, x);
+  const id = registrarGrafico({ x: Array.from({ length: n }, (_, i) => x(i)), rotulos, series, unidade: opcoes.unidade || "", casas, y });
+  return svgGrafico(id, opcoes.descricao, s);
 }
+
+// Linha-guia e valores do ponto mais perto do mouse.
+function mostrarPonto(svg, clientX) {
+  const g = GRAFICOS[svg.dataset.g];
+  if (!g) return;
+  const r = svg.getBoundingClientRect(), px = (clientX - r.left) * G.L / r.width;
+  let i = -1;
+  g.x.forEach((xi, k) => {
+    if (!g.series.some(s => s.valores[k] != null)) return;
+    if (i < 0 || Math.abs(xi - px) < Math.abs(g.x[i] - px)) i = k;
+  });
+  const guia = svg.querySelector(".guia"), marcas = svg.querySelector(".marcas"), dica = svg.parentNode.querySelector(".dica");
+  if (i < 0) return;
+  guia.setAttribute("x1", g.x[i]); guia.setAttribute("x2", g.x[i]); guia.setAttribute("visibility", "visible");
+  marcas.innerHTML = g.series.map(s => s.valores[i] == null ? "" :
+    `<circle cx="${g.x[i].toFixed(1)}" cy="${g.y(s.valores[i]).toFixed(1)}" r="3.5" fill="#fff" stroke="${s.cor}" stroke-width="2"/>`).join("");
+  const un = g.unidade ? " " + g.unidade : "";
+  dica.textContent = `${g.rotulos[i]}: ` + g.series.map(s => (s.nome ? s.nome + " " : "") + num(s.valores[i], g.casas) + un).join(" · ");
+}
+
+function esconderPonto(svg) {
+  svg.querySelector(".guia")?.setAttribute("visibility", "hidden");
+  const m = svg.querySelector(".marcas"); if (m) m.innerHTML = "";
+  const d = svg.parentNode.querySelector(".dica"); if (d) d.innerHTML = "&nbsp;";
+}
+
+document.addEventListener("pointermove", ev => {
+  const svg = ev.target.closest?.("svg[data-g]");
+  document.querySelectorAll("svg[data-g]").forEach(o => { if (o !== svg && o.querySelector(".guia")?.getAttribute("visibility") === "visible") esconderPonto(o); });
+  if (svg) mostrarPonto(svg, ev.clientX);
+});
 
 const cartaoGrafico = (titulo, svg, legenda = "") => `<div class="cartao grafico"><h3>${titulo}</h3>${svg}${legenda}</div>`;
 const temDados = lista => Array.isArray(lista) && lista.some(v => v != null);
@@ -914,24 +1012,25 @@ async function desenharClima() {
   let h;
   try { h = await api.historico(p); } catch { $("#graficosClima").innerHTML = `<p class="aviso erro">Não foi possível carregar os dados.</p>`; return; }
   if (!h.rotulos.length) { $("#graficosClima").innerHTML = `<p class="aviso">${SEM_RELOGIO}</p>`; return; }
-  const hoje = p === "hoje", porQue = hoje ? "por hora" : "por dia";
+  GRAFICOS.length = 0;  // gráficos antigos saíram da tela
+  const hoje = p === "hoje", porQue = hoje ? (h.rotulos.length > 24 ? "a cada 10 min" : "por hora") : "por dia";
   const total = h.chuvaMm.reduce((a, b) => a + b, 0);
   let html = cartaoGrafico(`Chuva ${porQue} · total ${num(total)} mm`,
-    graficoBarras(h.chuvaMm, h.rotulos, "#2B6CA3", { descricao: "Chuva no período" }));
+    graficoBarras(h.chuvaMm, h.rotulos, "#2B6CA3", { descricao: "Chuva no período", unidade: "mm" }));
   if (hoje) {
-    html += cartaoGrafico("Temperatura ao longo do dia (°C)", graficoLinhas([{ valores: h.tempMaxC, cor: "#B7791F" }], h.rotulos, { descricao: "Temperatura hora a hora" }));
+    html += cartaoGrafico("Temperatura ao longo do dia (°C)", graficoLinhas([{ valores: h.tempMaxC, cor: "#B7791F" }], h.rotulos, { descricao: "Temperatura ao longo do dia", unidade: "°C" }));
   } else {
-    html += cartaoGrafico("Temperatura (°C)", graficoLinhas([{ valores: h.tempMaxC, cor: "#B7791F" }, { valores: h.tempMinC, cor: "#2B6CA3" }], h.rotulos, { descricao: "Temperatura máxima e mínima" }),
+    html += cartaoGrafico("Temperatura (°C)", graficoLinhas([{ valores: h.tempMaxC, cor: "#B7791F", nome: "Máxima" }, { valores: h.tempMinC, cor: "#2B6CA3", nome: "Mínima" }], h.rotulos, { descricao: "Temperatura máxima e mínima", unidade: "°C" }),
       `<div class="legenda"><span><i style="background:#B7791F"></i>máxima</span><span><i style="background:#2B6CA3"></i>mínima</span></div>`);
   }
   html += cartaoGrafico(`Umidade do ar (%)${hoje ? "" : " · média do dia"}`,
-    graficoLinhas([{ valores: h.umidadePct || [], cor: "#2F855A" }], h.rotulos, { descricao: "Umidade relativa do ar", vazio: "Sem leituras de umidade neste período (o BMP280 não mede umidade).", folga: 3 }));
+    graficoLinhas([{ valores: h.umidadePct || [], cor: "#2F855A" }], h.rotulos, { descricao: "Umidade relativa do ar", unidade: "%", vazio: "Sem leituras de umidade neste período (o BMP280 não mede umidade).", folga: 3 }));
   html += cartaoGrafico(`Pressão atmosférica (hPa)${hoje ? "" : " · média do dia"}`,
-    graficoLinhas([{ valores: h.pressaoHpa || [], cor: "#6B46C1" }], h.rotulos, { descricao: "Pressão atmosférica", vazio: "Sem leituras de pressão neste período.", folga: 1 }),
+    graficoLinhas([{ valores: h.pressaoHpa || [], cor: "#6B46C1" }], h.rotulos, { descricao: "Pressão atmosférica", unidade: "hPa", vazio: "Sem leituras de pressão neste período.", folga: 1 }),
     `<p class="suave pequeno" style="margin-top:6px">Pressão caindo rápido costuma anunciar chuva.</p>`);
   html += cartaoGrafico(`Luz (lux)${hoje ? "" : " · máxima do dia"}`,
-    temDados(h.lux) ? graficoBarras(h.lux, h.rotulos, "#D69E2E", { descricao: "Luz ambiente" }) : `<p class="suave pequeno">Sem leituras de luz neste período.</p>`);
-  if (!hoje) html += cartaoGrafico("Evaporação estimada (ET0, mm)", graficoBarras(h.et0Mm, h.rotulos, "#B7791F", { descricao: "Evapotranspiração por dia" }));
+    temDados(h.lux) ? graficoBarras(h.lux, h.rotulos, "#D69E2E", { descricao: "Luz ambiente", unidade: "lux" }) : `<p class="suave pequeno">Sem leituras de luz neste período.</p>`);
+  if (!hoje) html += cartaoGrafico("Evaporação estimada (ET0, mm)", graficoBarras(h.et0Mm, h.rotulos, "#B7791F", { descricao: "Evapotranspiração por dia", unidade: "mm" }));
   $("#graficosClima").innerHTML = html;
 }
 
@@ -1053,7 +1152,10 @@ function htmlAjustes() {
       ${campoNumero("estacao.chuvaEfetivaMinMm", "Chuva mínima que conta", "mm", 'min="0" max="20" step="0.5"', "Chuvas menores que isso não entram no saldo.")}
       ${campoNumero("estacao.capacidadeSoloMm", "Capacidade de água do solo", "mm", 'min="5" max="300" step="1"', "Limite máximo do saldo.")}
       ${campoNumero("estacao.latitude", "Latitude do local", "°", 'min="-90" max="90" step="any" placeholder="ex.: -14.7900"', "Usada no cálculo da radiação (Ra). Sul é negativo.")}
-      ${campoNumero("estacao.ajusteTempC", "Correção da temperatura", "°C", 'min="-10" max="10" step="0.1"', "Para alinhar o BME280 com um termômetro de referência.")}`),
+      ${campoNumero("estacao.ajusteTempC", "Correção da temperatura", "°C", 'min="-10" max="10" step="0.1"', "Para alinhar o BME280 com um termômetro de referência.")}
+      <div class="campo"><label>Gravar o clima a cada</label><select data-cfg="estacao.climaIntervaloMin" data-num>
+        ${[10, 20, 30, 60].map(m => `<option value="${m}">${m === 60 ? "1 hora" : m + " min"}</option>`).join("")}</select>
+        <p class="ajuda">Temperatura, umidade, pressão e luz: cada ponto do gráfico do dia é a média desse intervalo. Menor = mais detalhe e arquivo maior.</p></div>`),
     grupo("Data e hora", "relógio do controlador", `
       ${campoInterruptor("relogio.ntp", "Acertar pela internet (NTP)", "Sem internet, o relógio (RTC) continua valendo.")}
       <div class="campo"><label>Fuso horário</label><select data-cfg="relogio.fuso">
@@ -1157,7 +1259,7 @@ function ligarAjustes(raiz) {
     const el = ev.target;
     if (el.dataset.cfg) {
       let v = el.type === "checkbox" ? el.checked : el.value;
-      if (el.type === "number") v = el.value === "" ? null : Number(el.value);
+      if (el.type === "number" || "num" in el.dataset) v = el.value === "" ? null : Number(el.value);
       if (el.type === "time" && v === "") v = null;
       definir(estadoApp.rascunho, el.dataset.cfg, v);
       if (el.dataset.cfg.endsWith(".nome") || el.dataset.cfg.endsWith(".duracaoMin")) preencherResumoSetores();

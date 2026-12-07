@@ -31,7 +31,9 @@ static int usoPct = -1;
 
 static RegistroDia hoje;
 static bool diaAberto = false;
-static uint8_t ultimoIntervalo = 0, ultimaHora = 0;
+static uint8_t ultimoIntervalo = 0, ultimoBlocoClima = 0;
+static uint16_t intervaloDoBloco = 10;  // intervalo com que o bloco aberto começou
+static uint16_t intervaloClima() { return intervaloClimaValido(ajustes.climaIntervaloMin) ? ajustes.climaIntervaloMin : 10; }
 static uint16_t ultimoMinuto = 0;
 static uint32_t pulsosVistos = 0;
 static bool pulsosSincronizados = false;
@@ -184,7 +186,8 @@ static void abrirDia(uint32_t dia, uint16_t minuto) {
   hoje.iniciar(dia);
   diaAberto = true;
   ultimoIntervalo = static_cast<uint8_t>(minuto / 10);
-  ultimaHora = static_cast<uint8_t>(minuto / 60);
+  intervaloDoBloco = intervaloClima();
+  ultimoBlocoClima = static_cast<uint8_t>(minuto / intervaloDoBloco);
   horaClima = HoraClima();
   leiturasDaHora = 0;
   relerDia(dia, hoje);
@@ -203,10 +206,11 @@ static void fecharIntervalo() {
   chuvaPendenteMm = 0;
 }
 
+// Fecha o bloco de clima (de `ajustes.climaIntervaloMin` minutos) e grava a média dele.
 static void fecharHora() {
   if (leiturasDaHora == 0) return;
   char linha[TAMANHO_LINHA];
-  hoje.clima(static_cast<uint16_t>(ultimaHora * 60), horaClima, linha);
+  hoje.clima(static_cast<uint16_t>(ultimoBlocoClima * intervaloDoBloco), horaClima, linha);
   gravarNoDia(linha);
   horaClima = HoraClima();
   leiturasDaHora = 0;
@@ -262,9 +266,10 @@ void registroTick(const DadosTela& d, uint32_t pulsosChuva) {
     fecharIntervalo();
     ultimoIntervalo = static_cast<uint8_t>(minuto / 10);
   }
-  if (minuto / 60 != ultimaHora) {
+  if (intervaloClima() != intervaloDoBloco || minuto / intervaloDoBloco != ultimoBlocoClima) {
     fecharHora();
-    ultimaHora = static_cast<uint8_t>(minuto / 60);
+    intervaloDoBloco = intervaloClima();
+    ultimoBlocoClima = static_cast<uint8_t>(minuto / intervaloDoBloco);
   }
 }
 
@@ -304,7 +309,7 @@ bool registroHistorico(const char* periodo, JsonObject saida, const char* const 
   float et0 = balancoEt0Hoje();
   if (strcmp(periodo, "7d") == 0) historicoDiasParaJson(saida, 7, resumos, nResumos, hoje, et0, nomes);
   else if (strcmp(periodo, "30d") == 0) historicoDiasParaJson(saida, 30, resumos, nResumos, hoje, et0, nomes);
-  else historicoHojeParaJson(saida, hoje, nomes);
+  else historicoHojeParaJson(saida, hoje, nomes, static_cast<uint8_t>(intervaloClima()));
   return true;
 }
 

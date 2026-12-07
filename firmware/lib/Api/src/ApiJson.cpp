@@ -218,6 +218,7 @@ void configPadrao(JsonDocument& doc) {
   estacao["capacidadeSoloMm"] = 40;
   estacao["latitude"] = static_cast<const char*>(nullptr);
   estacao["ajusteTempC"] = 0;
+  estacao["climaIntervaloMin"] = 10;
 
   JsonObject relogio = doc["relogio"].to<JsonObject>();
   relogio["ntp"] = true;
@@ -331,6 +332,8 @@ const char* validarConfig(JsonVariantConst c) {
   if (!decimal(estacao["capacidadeSoloMm"], 5.0f, 300.0f)) return "Estação: capacidade do solo fora da faixa (5 a 300 mm)";
   if (!estacao["latitude"].isNull() && !decimal(estacao["latitude"], -90.0f, 90.0f)) return "Estação: latitude fora da faixa (-90 a 90)";
   if (!decimal(estacao["ajusteTempC"], -10.0f, 10.0f)) return "Estação: correção da temperatura fora da faixa (-10 a 10)";
+  if (!estacao["climaIntervaloMin"].isNull() && !intervaloClimaValido(estacao["climaIntervaloMin"] | 0L))
+    return "Estação: intervalo do clima deve ser 10, 20, 30 ou 60 min";
 
   if (!c["relogio"]["ntp"].is<bool>()) return "Relógio: falta dizer se acerta pela internet";
   if (!texto(c["relogio"]["fuso"], 1, 40)) return "Relógio: fuso horário inválido";
@@ -400,6 +403,8 @@ void lerAjustes(JsonVariantConst c, Ajustes& a) {
   if (a.mmPorBasculada < 0.01f || a.mmPorBasculada > 2.0f) a.mmPorBasculada = 0.2f;
   a.ajusteTempC = c["estacao"]["ajusteTempC"] | 0.0f;
   if (a.ajusteTempC < -10.0f || a.ajusteTempC > 10.0f) a.ajusteTempC = 0;
+  long intervalo = c["estacao"]["climaIntervaloMin"] | 10L;
+  a.climaIntervaloMin = static_cast<uint8_t>(intervaloClimaValido(intervalo) ? intervalo : 10);
   a.balancoHidrico = c["balancoHidrico"] | true;
   a.adiarPorChuva = c["adiarPorChuva"] | true;
   a.chuvaAdiarMm = c["chuvaAdiarMm"] | 5.0f;
@@ -514,22 +519,50 @@ static void regasParaJson(JsonObject o, const uint32_t vezes[NUM_SETORES], const
   }
 }
 
-void historicoHojeParaJson(JsonObject o, const RegistroDia& hoje, const char* const nomes[NUM_SETORES]) {
+bool intervaloClimaValido(long minutos) { return minutos == 10 || minutos == 20 || minutos == 30 || minutos == 60; }
+
+void historicoHojeParaJson(JsonObject o, const RegistroDia& hoje, const char* const nomes[NUM_SETORES], uint8_t intervaloMin) {
+  if (!intervaloClimaValido(intervaloMin)) intervaloMin = 60;
   JsonArray rotulos = o["rotulos"].to<JsonArray>();
   JsonArray chuva = o["chuvaMm"].to<JsonArray>();
   JsonArray temp = o["tempMaxC"].to<JsonArray>();
   JsonArray umid = o["umidadePct"].to<JsonArray>();
   JsonArray press = o["pressaoHpa"].to<JsonArray>();
   JsonArray luz = o["lux"].to<JsonArray>();
-  for (uint8_t h = 0; h < 24; h++) {
-    char rotulo[5];
-    snprintf(rotulo, sizeof(rotulo), "%uh", h);
-    rotulos.add(rotulo);
-    medida(chuva, hoje.chuvaHoraMm(h));
-    medida(temp, hoje.tempHoraC(h));
-    medida(umid, hoje.umidadeHoraPct(h));
-    medida(press, hoje.pressaoHoraHpa(h));
-    medida(luz, hoje.luxHora(h));
+  if (intervaloMin == 60) {
+    for (uint8_t h = 0; h < 24; h++) {
+      char rotulo[5];
+      snprintf(rotulo, sizeof(rotulo), "%uh", h);
+      rotulos.add(rotulo);
+      medida(chuva, hoje.chuvaHoraMm(h));
+      medida(temp, hoje.tempHoraC(h));
+      medida(umid, hoje.umidadeHoraPct(h));
+      medida(press, hoje.pressaoHoraHpa(h));
+      medida(luz, hoje.luxHora(h));
+    }
+  } else {
+    // Um ponto por intervalo, juntando as fatias de 10 min dele.
+    uint8_t passo = intervaloMin / MIN_POR_FATIA;
+    for (uint8_t f0 = 0; f0 < FATIAS_DIA; f0 += passo) {
+      char rotulo[6];
+      uint16_t minuto = static_cast<uint16_t>(f0) * MIN_POR_FATIA;
+      snprintf(rotulo, sizeof(rotulo), "%02u:%02u", minuto / 60, minuto % 60);
+      rotulos.add(rotulo);
+      float mm = 0, t = NAN, u = NAN, p = NAN, l = NAN;
+      for (uint8_t f = f0; f < f0 + passo && f < FATIAS_DIA; f++) {
+        mm += hoje.chuvaFatiaMm(f);
+        float tf = hoje.tempMaxFatiaC(f);
+        if (!isnan(tf) && (isnan(t) || tf > t)) t = tf;
+        if (!isnan(hoje.umidadeFatiaPct(f))) u = hoje.umidadeFatiaPct(f);
+        if (!isnan(hoje.pressaoFatiaHpa(f))) p = hoje.pressaoFatiaHpa(f);
+        if (!isnan(hoje.luxFatia(f))) l = hoje.luxFatia(f);
+      }
+      medida(chuva, mm);
+      medida(temp, t);
+      medida(umid, u);
+      medida(press, p);
+      medida(luz, l);
+    }
   }
   o["tempMinC"] = static_cast<const char*>(nullptr);
   o["et0Mm"] = static_cast<const char*>(nullptr);

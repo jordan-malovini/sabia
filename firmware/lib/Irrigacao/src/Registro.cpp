@@ -91,6 +91,11 @@ void RegistroDia::iniciar(uint32_t dia) {
     tempMaxHora_[h] = tempMinHora_[h] = NAN;
     umidHora_[h] = pressHora_[h] = luxHora_[h] = NAN;
   }
+  for (uint8_t f = 0; f < FATIAS_DIA; f++) {
+    chuvaFatia_[f] = 0;
+    tempMaxFatia_[f] = tempMinFatia_[f] = NAN;
+    umidFatia_[f] = pressFatia_[f] = luxFatia_[f] = NAN;
+  }
   for (uint8_t s = 0; s < NUM_SETORES; s++) {
     vezes_[s] = 0;
     segundos_[s] = 0;
@@ -104,6 +109,7 @@ void RegistroDia::chuva(uint16_t minutoDoDia, float mm, char* linha) {
     return;
   }
   chuvaHora_[minutoDoDia / 60 % 24] += mm;
+  chuvaFatia_[minutoDoDia / MIN_POR_FATIA % FATIAS_DIA] += mm;
   if (linha != nullptr) {
     char inicio[10];
     prefixo(inicio, 'C', minutoDoDia);
@@ -116,6 +122,9 @@ void RegistroDia::temperatura(uint16_t minutoDoDia, float tempC) {
   uint8_t h = minutoDoDia / 60 % 24;
   tempMaxHora_[h] = maior(tempMaxHora_[h], tempC);
   tempMinHora_[h] = menor(tempMinHora_[h], tempC);
+  uint8_t f = minutoDoDia / MIN_POR_FATIA % FATIAS_DIA;
+  tempMaxFatia_[f] = maior(tempMaxFatia_[f], tempC);
+  tempMinFatia_[f] = menor(tempMinFatia_[f], tempC);
 }
 
 void RegistroDia::clima(uint16_t minutoDoDia, const HoraClima& hora, char* linha) {
@@ -125,6 +134,10 @@ void RegistroDia::clima(uint16_t minutoDoDia, const HoraClima& hora, char* linha
   if (!isnan(hora.umidadePct)) umidHora_[h] = hora.umidadePct;
   if (!isnan(hora.pressaoHpa)) pressHora_[h] = hora.pressaoHpa;
   if (!isnan(hora.lux)) luxHora_[h] = hora.lux;
+  uint8_t f = minutoDoDia / MIN_POR_FATIA % FATIAS_DIA;
+  if (!isnan(hora.umidadePct)) umidFatia_[f] = hora.umidadePct;
+  if (!isnan(hora.pressaoHpa)) pressFatia_[f] = hora.pressaoHpa;
+  if (!isnan(hora.lux)) luxFatia_[f] = hora.lux;
   if (linha != nullptr) {
     char inicio[10];
     prefixo(inicio, 'T', minutoDoDia);

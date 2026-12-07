@@ -35,6 +35,7 @@ struct Ajustes {
   float mmPorBasculada = 0.2f;
   float ajusteTempC = 0;        // correção do termômetro
   uint16_t diasNoCartao = 7;    // quantos arquivos diários ficam guardados
+  uint8_t climaIntervaloMin = 10;  // de quanto em quanto tempo o clima vai para o registro (10, 20, 30 ou 60)
 
   // Balanço hídrico e adiamento por chuva
   bool balancoHidrico = true;
@@ -102,7 +103,9 @@ void regaParaJson(JsonObject saida, const Controlador& controlador, const Agenda
 
 // Histórico (GET /api/historico). `nomes` são os nomes dos 8 setores.
 // Hoje: 24 horas, com a chuva e a temperatura de cada hora.
-void historicoHojeParaJson(JsonObject saida, const RegistroDia& hoje, const char* const nomes[NUM_SETORES]);
+// intervaloMin: 60 = um ponto por hora; 10, 20 ou 30 = pontos nesse intervalo.
+void historicoHojeParaJson(JsonObject saida, const RegistroDia& hoje, const char* const nomes[NUM_SETORES], uint8_t intervaloMin = 60);
+bool intervaloClimaValido(long minutos);
 // Últimos `nDias` dias, terminando em hoje. `resumos` traz os dias já
 // encerrados que existirem, em qualquer ordem; dia sem registro sai zerado.
 void historicoDiasParaJson(JsonObject saida, uint16_t nDias, const ResumoDia* resumos, size_t nResumos, const RegistroDia& hoje,

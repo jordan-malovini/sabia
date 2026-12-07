@@ -396,6 +396,38 @@ void test_historico_de_hoje() {
   TEST_ASSERT_EQUAL_STRING("Ajustes salvos", doc["eventos"][0][1].as<const char*>());
 }
 
+void test_historico_de_hoje_em_10_min() {
+  RegistroDia hoje;
+  hoje.iniciar(diasDesde2000(2026, 12, 7));
+  HoraClima a, b;
+  a.tempMaxC = 29; a.tempMinC = 28; a.umidadePct = 60; a.pressaoHpa = 1010; a.lux = 40000;
+  b.tempMaxC = 31; b.tempMinC = 30; b.umidadePct = 55; b.pressaoHpa = 1011; b.lux = 52000;
+  hoje.clima(14 * 60 + 10, a);
+  hoje.clima(14 * 60 + 20, b);
+  hoje.chuva(14 * 60 + 10, 1.0f);
+  hoje.chuva(14 * 60 + 20, 0.4f);
+
+  JsonDocument doc;
+  historicoHojeParaJson(doc.to<JsonObject>(), hoje, NOMES, 10);
+  TEST_ASSERT_EQUAL(144, doc["rotulos"].size());
+  TEST_ASSERT_EQUAL_STRING("14:10", doc["rotulos"][85].as<const char*>());
+  TEST_ASSERT_EQUAL(29, doc["tempMaxC"][85].as<int>());
+  TEST_ASSERT_EQUAL(31, doc["tempMaxC"][86].as<int>());
+  TEST_ASSERT_EQUAL(55, doc["umidadePct"][86].as<int>());
+  TEST_ASSERT_TRUE(doc["umidadePct"][84].isNull());
+  TEST_ASSERT_TRUE(doc["chuvaMm"][85].as<float>() > 0.99f && doc["chuvaMm"][85].as<float>() < 1.01f);
+
+  JsonDocument meiaHora;
+  historicoHojeParaJson(meiaHora.to<JsonObject>(), hoje, NOMES, 30);
+  TEST_ASSERT_EQUAL(48, meiaHora["rotulos"].size());
+  TEST_ASSERT_EQUAL_STRING("14:00", meiaHora["rotulos"][28].as<const char*>());
+  TEST_ASSERT_EQUAL(31, meiaHora["tempMaxC"][28].as<int>());  // máxima do intervalo
+  TEST_ASSERT_TRUE(meiaHora["chuvaMm"][28].as<float>() > 1.39f && meiaHora["chuvaMm"][28].as<float>() < 1.41f);
+
+  TEST_ASSERT_TRUE(intervaloClimaValido(20));
+  TEST_ASSERT_FALSE(intervaloClimaValido(15));
+}
+
 void test_historico_de_varios_dias() {
   RegistroDia hoje;
   hoje.iniciar(diasDesde2000(2026, 11, 13));  // sexta
@@ -457,6 +489,7 @@ int main() {
   RUN_TEST(test_estado_da_rega);
   RUN_TEST(test_fila_inclui_o_setor_que_esta_entrando);
   RUN_TEST(test_historico_de_hoje);
+  RUN_TEST(test_historico_de_hoje_em_10_min);
   RUN_TEST(test_historico_de_varios_dias);
   return UNITY_END();
 }

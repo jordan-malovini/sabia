@@ -6,7 +6,7 @@
 //
 // Arquivo do dia (um por dia), uma linha por acontecimento:
 //   C;HH:MM;mm                      chuva num intervalo de 10 min (só se choveu)
-//   T;HH:MM;max;min;umid;pressao;lux   clima de uma hora (campo vazio = sem leitura)
+//   T;HH:MM;max;min;umid;pressao;lux   clima de um intervalo (10 a 60 min, ajustável; campo vazio = sem leitura)
 //   R;HH:MM;setor;segundos          rega encerrada
 //   E;HH:MM;texto                   evento
 // Resumo (um arquivo só), uma linha por dia encerrado:
@@ -27,6 +27,8 @@ namespace sabia {
 constexpr uint8_t MAX_EVENTOS = 24;
 constexpr size_t TAMANHO_EVENTO = 56;
 constexpr size_t TAMANHO_LINHA = 160;
+constexpr uint8_t MIN_POR_FATIA = 10;                 // gráfico do dia em fatias de 10 min
+constexpr uint8_t FATIAS_DIA = 24 * 60 / MIN_POR_FATIA;  // 144
 
 struct Leitura {  // NAN = sem leitura
   float tempC, umidadePct, pressaoHpa, lux;
@@ -82,6 +84,13 @@ class RegistroDia {
   float umidadeHoraPct(uint8_t hora) const { return hora < 24 ? umidHora_[hora] : NAN; }
   float pressaoHoraHpa(uint8_t hora) const { return hora < 24 ? pressHora_[hora] : NAN; }
   float luxHora(uint8_t hora) const { return hora < 24 ? luxHora_[hora] : NAN; }
+  // O mesmo em fatias de 10 min (0 a 143), para o gráfico do dia com intervalo menor que 1 h.
+  float chuvaFatiaMm(uint8_t f) const { return f < FATIAS_DIA ? chuvaFatia_[f] : 0; }
+  float tempMaxFatiaC(uint8_t f) const { return f < FATIAS_DIA ? tempMaxFatia_[f] : NAN; }
+  float tempMinFatiaC(uint8_t f) const { return f < FATIAS_DIA ? tempMinFatia_[f] : NAN; }
+  float umidadeFatiaPct(uint8_t f) const { return f < FATIAS_DIA ? umidFatia_[f] : NAN; }
+  float pressaoFatiaHpa(uint8_t f) const { return f < FATIAS_DIA ? pressFatia_[f] : NAN; }
+  float luxFatia(uint8_t f) const { return f < FATIAS_DIA ? luxFatia_[f] : NAN; }
   float umidadeMediaPct() const;
   float pressaoMediaHpa() const;
   float luxMax() const;
@@ -100,6 +109,9 @@ class RegistroDia {
   float chuvaHora_[24];
   float tempMaxHora_[24], tempMinHora_[24];
   float umidHora_[24], pressHora_[24], luxHora_[24];
+  float chuvaFatia_[FATIAS_DIA];
+  float tempMaxFatia_[FATIAS_DIA], tempMinFatia_[FATIAS_DIA];
+  float umidFatia_[FATIAS_DIA], pressFatia_[FATIAS_DIA], luxFatia_[FATIAS_DIA];
   uint16_t vezes_[NUM_SETORES];
   uint32_t segundos_[NUM_SETORES];
   Evento eventos_[MAX_EVENTOS];
