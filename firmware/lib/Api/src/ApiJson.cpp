@@ -258,6 +258,8 @@ void configPadrao(JsonDocument& doc) {
   JsonObject display = doc["display"].to<JsonObject>();
   display["luzSegundos"] = 60;
   display["travarComandos"] = false;
+  display["girar"] = false;
+  display["logoEmRepouso"] = true;
 
   doc["seguranca"]["sessaoMin"] = 30;
 }
@@ -379,6 +381,8 @@ const char* validarConfig(JsonVariantConst c) {
   if (!texto(c["relogio"]["fuso"], 1, 40)) return "Relógio: fuso horário inválido";
   if (!inteiro(c["display"]["luzSegundos"], 0, 600, n)) return "Display: tempo da luz fora da faixa (0 a 600 s)";
   if (!c["display"]["travarComandos"].is<bool>()) return "Display: falta dizer se os comandos ficam travados";
+  if (!c["display"]["girar"].isNull() && !c["display"]["girar"].is<bool>()) return "Display: girar deve ser sim ou não";
+  if (!c["display"]["logoEmRepouso"].isNull() && !c["display"]["logoEmRepouso"].is<bool>()) return "Display: logo em repouso deve ser sim ou não";
 
   JsonVariantConst registro = c["registro"];
   if (!inteiro(registro["diasNoCartao"], 1, 60, n)) return "Registro: dias no cartão fora da faixa (1 a 60)";
@@ -473,6 +477,8 @@ void lerAjustes(JsonVariantConst c, Ajustes& a) {
   long luz = c["display"]["luzSegundos"] | 60L;
   a.luzSegundos = static_cast<uint16_t>(luz < 0 ? 0 : (luz > 600 ? 600 : luz));
   a.travarComandos = c["display"]["travarComandos"] | false;
+  a.girarTela = c["display"]["girar"] | false;
+  a.logoEmRepouso = c["display"]["logoEmRepouso"] | true;
   a.drive = c["registro"]["drive"] | false;
   snprintf(a.driveUrl, sizeof(a.driveUrl), "%s", c["registro"]["driveUrl"] | "");
   if (strncmp(a.driveUrl, "https://", 8) != 0) a.drive = false;

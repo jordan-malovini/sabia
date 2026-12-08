@@ -438,10 +438,36 @@ void interfaceIniciar() {
 
 static uint16_t apagarDepoisS = 60;
 static bool comandosTravados = false, apagada = false;
+static bool telaGirada = false, logoEmRepouso = true;
+static uint8_t minutoDoRepouso = 255;  // redesenha o repouso só quando o minuto muda
 
-void interfaceOpcoes(uint16_t apagarS, bool travarComandos) {
+void interfaceOpcoes(uint16_t apagarS, bool travarComandos, bool girar, bool logo) {
   apagarDepoisS = apagarS;
   comandosTravados = travarComandos;
+  if (girar != telaGirada) {
+    telaGirada = girar;
+    tela.setDisplayRotation(girar ? U8G2_R2 : U8G2_R0);
+    redesenhar = true;
+    minutoDoRepouso = 255;
+  }
+  if (logo != logoEmRepouso) {
+    logoEmRepouso = logo;
+    minutoDoRepouso = 255;
+  }
+}
+
+// Tela em repouso: o logo e a hora (a luz de fundo do ST7920 fica sempre acesa).
+static void desenharRepouso(const DadosTela& d) {
+  tela.clearBuffer();
+  tela.drawXBMP(0, 4, LOGO_PASSARO_LARGURA, LOGO_PASSARO_ALTURA, LOGO_PASSARO);
+  tela.setFont(u8g2_font_helvB12_tf);
+  tela.drawUTF8(72, 26, "SABI\xC3\x81");
+  if (d.temHora) {
+    char hora[6];
+    snprintf(hora, sizeof(hora), "%02u:%02u", d.hora, d.minuto);
+    tela.drawStr(74, 50, hora);
+  }
+  tela.sendBuffer();
 }
 
 bool interfaceAtualizar(Controlador& c, Agenda& agenda, Retomada& retomada, const DadosTela& d, uint32_t agoraMs) {
@@ -453,7 +479,13 @@ bool interfaceAtualizar(Controlador& c, Agenda& agenda, Retomada& retomada, cons
 
   // Tela apagada: o primeiro toque só acende, sem executar nada.
   if (apagada) {
-    if (!mexeu && !retomada.aguardando() && c.setorAtivo() == 0) return false;
+    if (!mexeu && !retomada.aguardando() && c.setorAtivo() == 0) {
+      if (logoEmRepouso && d.minuto != minutoDoRepouso) {
+        minutoDoRepouso = d.minuto;
+        desenharRepouso(d);
+      }
+      return false;
+    }
     tela.setPowerSave(0);
     apagada = false;
     ultimaAcaoMs = agoraMs;
@@ -465,9 +497,14 @@ bool interfaceAtualizar(Controlador& c, Agenda& agenda, Retomada& retomada, cons
     ultimaAcaoMs = agoraMs;
   } else if (apagarDepoisS > 0 && !retomada.aguardando() && telaAtual != Tela::Boot &&
              agoraMs - ultimaAcaoMs > static_cast<uint32_t>(apagarDepoisS) * 1000UL) {
-    tela.setPowerSave(1);
     apagada = true;
     telaAtual = Tela::Estado;
+    if (logoEmRepouso) {
+      minutoDoRepouso = d.minuto;
+      desenharRepouso(d);
+    } else {
+      tela.setPowerSave(1);
+    }
     return false;
   }
 

@@ -307,6 +307,18 @@ void test_ler_vento_e_previsao() {
   doc["previsao"]["vento"]["limiteMs"] = 4;
   doc.remove("previsao");  // configuração antiga, sem os campos novos: continua valendo
   TEST_ASSERT_NULL(validarConfig(doc.as<JsonVariantConst>()));
+  Ajustes b;
+  lerAjustes(doc.as<JsonVariantConst>(), b);
+  TEST_ASSERT_FALSE(b.girarTela);
+  TEST_ASSERT_TRUE(b.logoEmRepouso);
+  doc["display"]["girar"] = true;
+  doc["display"]["logoEmRepouso"] = false;
+  TEST_ASSERT_NULL(validarConfig(doc.as<JsonVariantConst>()));
+  lerAjustes(doc.as<JsonVariantConst>(), b);
+  TEST_ASSERT_TRUE(b.girarTela);
+  TEST_ASSERT_FALSE(b.logoEmRepouso);
+  doc["display"]["girar"] = "sim";
+  TEST_ASSERT_NOT_NULL(validarConfig(doc.as<JsonVariantConst>()));
 }
 
 void test_mesclar_completa_config_antiga() {

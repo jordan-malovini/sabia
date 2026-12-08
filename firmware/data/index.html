@@ -389,7 +389,7 @@ function configPadrao() {
     relogio: { ntp: true, fuso: "America/Sao_Paulo" },
     rede: { wifiNome: "", wifiSenha: "", apNome: "SABIA", apSenha: "", apSempre: false },
     registro: { drive: false, driveUrl: "", envioHoras: 24, diasNoCartao: 7 },
-    display: { luzSegundos: 60, travarComandos: false },
+    display: { luzSegundos: 60, travarComandos: false, girar: false, logoEmRepouso: true },
     seguranca: { sessaoMin: 30 },
   };
 }
@@ -1211,6 +1211,8 @@ function htmlAjustes() {
       <div class="campo"><button class="chip" id="btnEnviarDrive" type="button">Enviar agora</button><p class="ajuda">Salve antes. Envia também o registro de hoje até o momento. O resultado aparece nos eventos.</p></div>`),
     grupo("Display e encoder", "interface na caixa", `
       ${campoNumero("display.luzSegundos", "Tela apaga depois de", "s", 'min="0" max="600" step="5"', "0 deixa sempre acesa. O primeiro toque no botão só acende a tela. No ST7920, a luz de fundo fica acesa até ganhar um pino próprio.")}
+      ${campoInterruptor("display.logoEmRepouso", "Em repouso, mostrar o logo e a hora", "Desligado, a tela fica em branco (com a luz de fundo acesa).")}
+      ${campoInterruptor("display.girar", "Girar a imagem 180°", "Para a tela montada de cabeça para baixo na caixa.")}
       ${campoInterruptor("display.travarComandos", "Travar comandos no display", "O display só mostra informações; ligar e parar ficam só pela página.")}`),
     grupo("Segurança", "senha e sessão", `
       <p class="ajuda">Este aparelho fica lembrado depois de entrar. Toque em "Sair" para esquecê-lo. Trocar a senha esquece todos.</p>
