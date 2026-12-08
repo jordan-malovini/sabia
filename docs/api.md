@@ -147,7 +147,7 @@ Regras:
   - `ajustePct`: de 5 a 200. O tempo de cada setor é `minutos × ajustePct / 100`, calculado em segundos e cortado no `tempoMaxMin` do setor.
 - `dias` começa no domingo (índice 0).
 - `duracaoMin` do setor é a duração padrão para ligar na mão e para o ciclo de teste. Os tempos da agenda ficam nos programas.
-- `registro.envioHoras`: de 0,1 a 168, aceita fração (0,1 h = 6 min).
+- `registro.envioHoras`: de 0,1 a 168, aceita fração (0,1 h = 6 min). Cada rodada manda os dias encerrados que faltam; com menos de 24 h, manda também o dia de hoje até a hora (sem marcá-lo como enviado; só a falha vai para o histórico).
 - `previsao.vento`: nas regas da agenda, um setor de aspersão (`tipo: "aspersao"`) que chega na vez com vento acima de `limiteMs` vai para o fim da fila; se só sobram eles, tudo fica desligado esperando, até `esperaMaxMin`. Depois disso, se a previsão é de vento mais fraco, espera até a hora prevista (no máximo `esperaExtraMaxMin`) e rega; senão, rega já. Para voltar a regar antes, o vento tem de cair 1 m/s abaixo do limite. O vento só é conferido na partida do setor. Ver `lib/Irrigacao/src/Vento.h`.
 - `previsao.chuva`: o início automático da agenda é pulado se a soma da chuva prevista nas próximas `horas`, contando só as horas com chance ≥ `probPct`, chega a `mm`.
 - A previsão vem do Open-Meteo, a cada 15 min, com o Wi-Fi da casa e `estacao.latitude` e `estacao.longitude` preenchidas. Sem previsão recente (1 h), nada é segurado nem pulado.
