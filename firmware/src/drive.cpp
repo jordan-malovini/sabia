@@ -25,6 +25,7 @@ constexpr uint16_t ESPERA_DRIVE_MS = 45000;  // o Apps Script pode demorar
 
 static uint32_t ultimaVerificacaoMs = 0, ultimaRodadaMs = 0;
 static bool houveRodada = false, rodadaEmCurso = false;
+static bool hojeNaRodada = false;  // intervalo menor que 24 h: a rodada manda também o dia de hoje
 static char ultimoErro[64] = "";
 static volatile bool pedidoAgora = false;
 // Lidos pelo loop (LED) enquanto a tarefa web envia.
@@ -127,7 +128,7 @@ const char* drivePedirEnvio() {
 
 // Manda o dia de hoje até agora, SEM marcar como enviado: depois da meia-noite
 // o dia inteiro vai de novo e o script troca as linhas.
-static void enviarHoje() {
+static void enviarHoje(bool avisarSucesso = true) {
   uint32_t hoje = 0;
   String conteudo, url;
   bool leu = false;
@@ -140,9 +141,11 @@ static void enviarHoje() {
   bool ok = false;
   if (leu) ok = enviar(hoje, conteudo, url);
   else snprintf(ultimoErro, sizeof(ultimoErro), "ainda sem registro de hoje no cartao");
+  if (ok && !avisarSucesso) return;  // envio de rotina: só a falha vai para o histórico
   Trava t;
   char texto[TAMANHO_EVENTO];
-  snprintf(texto, sizeof(texto), "Teste do Drive: %s", ok ? "enviado" : ultimoErro);
+  if (avisarSucesso) snprintf(texto, sizeof(texto), "Teste do Drive: %s", ok ? "enviado" : ultimoErro);
+  else snprintf(texto, sizeof(texto), "Envio de hoje ao Drive falhou: %s", ultimoErro);
   registrarEvento(texto);
 }
 
@@ -174,11 +177,18 @@ void driveTick() {
     rodadaEmCurso = true;
     houveRodada = true;
     ultimaRodadaMs = millis();
+    hojeNaRodada = intervaloMs < 24UL * 3600000UL;
   }
 
   uint32_t dia = 0;
   String conteudo, url;
   if (!proximoArquivo(dia, conteudo, url)) {
+    // Dias encerrados em dia. Com intervalo curto, manda também o de hoje até agora
+    // (sem marcar como enviado: depois da meia-noite ele vai inteiro).
+    if (hojeNaRodada) {
+      hojeNaRodada = false;
+      enviarHoje(false);
+    }
     rodadaEmCurso = false;
     return;
   }
