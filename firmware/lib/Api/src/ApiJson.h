@@ -69,6 +69,8 @@ struct Ajustes {
   // Display
   uint16_t luzSegundos = 60;    // 0 = não apaga
   bool travarComandos = false;
+  bool girarTela = false;       // tela montada de cabeça para baixo: gira a imagem 180°
+  bool logoEmRepouso = true;    // em repouso, logo e hora em vez de apagar o desenho
 
   // Envio ao Google Drive
   bool drive = false;
