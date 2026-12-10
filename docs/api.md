@@ -93,6 +93,7 @@ Se `/api/estado` não responder, a página entra em **modo demonstração** e si
 | `retomar` | | Durante a espera depois de uma queda de energia: retoma a rega agora. |
 | `cancelarRetomada` | | Durante a espera: desiste de retomar a rega. |
 | `enviarDrive` | | Envia ao Drive o registro de hoje até o momento, sem marcar o dia como enviado. O resultado aparece nos eventos. Precisa do envio ligado e do Wi-Fi da casa. |
+| `soloCheio` | — | Põe o saldo de todos os setores na capacidade do solo e o balanço volta a valer (instalação, ou chuva que o pluviômetro não mediu). |
 | `reiniciar` | | Reinicia o ESP. A rega em andamento volta depois da espera, se a retomada estiver ligada (RF13). |
 
 Resposta: `200 {"ok": true}`, ou `400` com o motivo em texto (por exemplo, "Esse setor já está na fila"). A página mostra esse texto.

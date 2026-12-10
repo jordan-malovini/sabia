@@ -591,6 +591,10 @@ static const char* executarComando(JsonVariantConst c) {
     return controlador.parar(static_cast<uint8_t>(setor)) ? nullptr : "Esse setor não está regando nem na fila";
   }
   if (strcmp(acao, "enviarDrive") == 0) return drivePedirEnvio();
+  if (strcmp(acao, "soloCheio") == 0) {
+    balancoEncher();
+    return nullptr;
+  }
   if (strcmp(acao, "pular") == 0) {
     controlador.pular();
     return nullptr;

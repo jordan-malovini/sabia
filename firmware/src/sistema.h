@@ -73,6 +73,7 @@ bool registroLerDia(uint32_t dia, String& conteudo, size_t limite);  // arquivo 
 // Balanço hídrico e adiamento por chuva (balanco.cpp).
 void balancoIniciar();
 void balancoAplicarAjustes();
+void balancoEncher();  // botão "Solo cheio": saldo de todos os setores na capacidade
 void balancoTick(const DadosTela& dados);
 void balancoChuva(float mm);                       // chuva de agora
 void balancoChuvaNaHora(uint32_t horaAbsoluta, float mm);  // chuva antiga, ao reler o registro
