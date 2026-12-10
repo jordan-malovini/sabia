@@ -3,7 +3,7 @@
 //   azul por 1 min           enviando ao Drive
 //   azul/vermelho            o último envio falhou
 //   vermelho                 relógio (RTC) não encontrado
-//   vermelho/amarelo         bateria do relógio fraca ou faltando (ele parou sem energia)
+//   vermelho/amarelo         bateria do relógio fraca ou faltando, ou RTC sumiu e a hora vem da internet
 //   amarelo                  sem cartão SD, ou falha ao gravar
 //   roxo                     sensor de clima não encontrado
 //   branco                   sensor de luz não encontrado
@@ -44,8 +44,8 @@ void ledTick(uint32_t agoraMs, bool regando) {
   Aviso lista[8];
   uint8_t n = 0;
   if (driveFalhou()) lista[n++] = Aviso::Drive;
-  if (!temRelogio()) lista[n++] = Aviso::Relogio;
-  else if (relogioPerdeuHora()) lista[n++] = Aviso::Bateria;
+  if (!temRelogio() && !horaDaInternet()) lista[n++] = Aviso::Relogio;
+  else if (!temRelogio() || relogioPerdeuHora()) lista[n++] = Aviso::Bateria;  // sem RTC, na hora da internet
   if (!registroNoCartao() || !registroTemArmazenamento()) lista[n++] = Aviso::Cartao;
   if (sensoresNomeClima() == nullptr) lista[n++] = Aviso::Clima;
   if (!sensoresTemLuz()) lista[n++] = Aviso::Luz;

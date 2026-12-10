@@ -34,7 +34,7 @@ Se `/api/estado` não responder, a página entra em **modo demonstração** e si
     "wifi": true, "ip": "192.168.0.50", "modoAp": false,
     "cartaoSd": { "ok": true, "naFlash": false, "usoPct": 12 },
     "drive": { "ativo": true, "ultimoEnvio": "2026-11-06", "erro": null },
-    "rtc": true, "rtcSemBateria": false, "sensorClima": "BMP280", "ligadoHa": 273600
+    "rtc": true, "rtcSemBateria": false, "horaInternet": false, "sensorClima": "BMP280", "ligadoHa": 273600
   },
   // sensorClima: "BME280", "BMP280" (sem umidade) ou null sem sensor
   "sessao": { "logado": false, "senhaPadrao": false },
@@ -61,6 +61,7 @@ Se `/api/estado` não responder, a página entra em **modo demonstração** e si
 - `clima.ventoMs` e `clima.rajadaMs`: do anemômetro, se ligado, senão da previsão (`clima.ventoFonte`: `"anemometro"`, `"previsao"` ou `null`). `clima.chuvaPrevistaMm` só com a chuva prevista ligada.
 - `vento`: `{ "ativo", "fase" ("livre", "esperando", "aguardando a queda prevista", "liberado"), "esperando" (parado só pela aspersão), "restanteMin", "limiteMs" }`.
 - `sistema.previsao`: `{ "ativa", "idadeMin", "erro" }`; `sistema.anemometro`: ligado nos ajustes.
+- `sistema.horaInternet`: o RTC não respondeu no boot e a hora vem da internet (plano B). Registro e agenda seguem; sem internet depois de uma queda de energia, fica sem hora até ela voltar.
 - `sistema.rtcSemBateria`: o relógio (DS3231) parou numa queda de energia, então a bateria dele está fraca ou faltando. Some quando a hora é acertada (pela página ou pela internet).
 
 - `hora` é a hora local do relógio (RTC), com o deslocamento do fuso escolhido (`-03:00` em Brasília); vem `null` se o relógio não responder.

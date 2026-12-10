@@ -36,7 +36,8 @@ class Trava {
 
 DadosTela lerDados();
 bool temRelogio();
-bool relogioPerdeuHora();  // o RTC parou numa queda de energia (bateria fraca ou faltando)
+bool relogioPerdeuHora();
+bool horaDaInternet();     // sem RTC, a hora vem da internet (plano B)  // o RTC parou numa queda de energia (bateria fraca ou faltando)
 bool acertarRelogio(uint16_t ano, uint8_t mes, uint8_t dia, uint8_t hora, uint8_t minuto, uint8_t segundo);
 void salvarAgenda();
 void pedirReinicio();  // reinicia o ESP daqui a instantes, depois de responder

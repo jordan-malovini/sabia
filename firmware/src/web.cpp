@@ -197,7 +197,7 @@ static void acertarPelaInternet() {
   int16_t fuso;
   {
     Trava t;
-    if (!ajustes.ntp || !temRelogio()) return;
+    if (!ajustes.ntp) return;  // sem RTC também: a hora da internet vira o plano B (lerDados)
     fuso = ajustes.fusoMin;
   }
   ultimoNtpMs = millis();
@@ -215,6 +215,7 @@ static void acertarPelaInternet() {
   rede.hora = static_cast<uint8_t>(agora.tm_hour);
   rede.minuto = static_cast<uint8_t>(agora.tm_min);
   Trava t;
+  if (!temRelogio()) return;  // sem RTC não há o que acertar: lerDados já usa a hora do sistema
   DadosTela d = lerDados();
   int64_t segRede = static_cast<int64_t>(minutoAbsoluto(rede)) * 60 + agora.tm_sec;
   int64_t segRtc = d.temHora ? static_cast<int64_t>(minutoAbsoluto(d.agora)) * 60 + d.segundo : 0;
@@ -487,6 +488,7 @@ static void tratarEstado() {
     else drive["erro"] = static_cast<const char*>(nullptr);
     sistema["rtc"] = temRelogio();
     sistema["rtcSemBateria"] = relogioPerdeuHora();
+    sistema["horaInternet"] = horaDaInternet();
     JsonObject previsao = sistema["previsao"].to<JsonObject>();
     previsao["ativa"] = previsaoAtiva();
     if (previsaoIdadeMin() >= 0) previsao["idadeMin"] = previsaoIdadeMin();
