@@ -73,6 +73,11 @@ void BalancoHidrico::fecharDia(float chuvaMm, float et0Mm) {
   }
 }
 
+void BalancoHidrico::encher() {
+  for (uint8_t i = 0; i < NUM_SETORES; i++) saldo_[i] = solo_.capacidadeMm;
+  confiavel_ = true;
+}
+
 float BalancoHidrico::saldoMm(uint8_t setor) const { return setor >= 1 && setor <= NUM_SETORES ? saldo_[setor - 1] : 0; }
 
 float BalancoHidrico::deficitMm(uint8_t setor) const {

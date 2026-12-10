@@ -1156,7 +1156,8 @@ function htmlAjustes() {
     grupo("Ajuste pelo clima", "balanço hídrico e chuva", `
       ${campoInterruptor("balancoHidrico", "Ajustar o tempo pelo balanço hídrico", "Rega mais quando a evaporação está alta e menos quando há água no solo.")}
       ${campoInterruptor("adiarPorChuva", "Adiar a rega depois de chuva")}
-      ${campoNumero("chuvaAdiarMm", "Chuva que adia a rega", "mm em 24 h", 'min="0" max="100" step="0.5"')}`),
+      ${campoNumero("chuvaAdiarMm", "Chuva que adia a rega", "mm em 24 h", 'min="0" max="100" step="0.5"')}
+      <div class="campo"><button class="chip" id="btnSoloCheio" type="button">Solo cheio</button><p class="ajuda">Põe a água no solo de todos os setores em 100 % e a conta recomeça dali. Use na instalação ou depois de uma chuva que o pluviômetro não mediu.</p></div>`),
     grupo("Queda de energia", "retomar a rega", `
       ${campoInterruptor("retomada.ativa", "Retomar a rega quando a energia voltar", "O controlador guarda o setor, o tempo que falta e a fila.")}
       ${campoNumero("retomada.esperaMin", "Esperar antes de retomar", "min", 'min="1" max="60" step="1"', "Tudo fica desligado nesse tempo, para a rede estabilizar e a bomba não ligar e desligar.")}
@@ -1409,6 +1410,7 @@ document.addEventListener("click", ev => {
   else if (b.id === "chipSessao") { if (estadoApp.logado) api.sair().then(() => { estadoApp.logado = false; atualizar(); preencherSeAjustes(); toast("Você saiu"); }); else abrirEntrar(); }
   else if (b.id === "btnEntrarOk") entrar();
   else if (b.id === "btnSalvar") salvar();
+  else if (b.id === "btnSoloCheio") { if (exigirLogin() && confirm("Pôr a água no solo de todos os setores em 100 %?")) enviar({ acao: "soloCheio" }, "Solo cheio: o balanço recomeçou."); }
   else if (b.id === "btnEnviarDrive") { if (exigirLogin()) enviar({ acao: "enviarDrive" }, "Envio pedido. Veja os eventos."); }
   else if (b.id === "btnDescartar") { estadoApp.sujo = false; estadoApp.rascunho = structuredClone(estadoApp.config); $("#novaSenha").value = ""; preencherAjustes(); $("#barraSalvar").classList.add("oculto"); }
   else if (b.dataset.passo) { const i = $("#dlgLigarMin"); i.value = Math.max(1, Math.min(Number(i.max) || 240, (Number(i.value) || 0) + Number(b.dataset.passo))); }
