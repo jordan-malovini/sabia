@@ -88,3 +88,36 @@ jobs:
             firmware/.pio/build/${{ matrix.env }}/sabia-*.bin
           if-no-files-found: error
           retention-days: 14
+
+  # Cada firmware que entra na main vira uma versão em Releases, com os dois
+  # arquivos prontos para baixar. O link fixo da mais nova é:
+  # https://github.com/jordan-malovini/sabia/releases/latest/download/firmware.bin
+  publicar:
+    name: Publicar em Releases
+    needs: [testes, compilar]
+    if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: firmware-esp32s3-n16r8
+          path: saida
+      - name: Criar a versão
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          versao="v$(date -u +%Y.%m.%d)-${{ github.run_number }}"
+          msg=$(curl -s -H "Authorization: Bearer $GH_TOKEN" https://api.github.com/repos/${{ github.repository }}/commits/${{ github.sha }} | python3 -c 'import sys,json; print(json.load(sys.stdin)["commit"]["message"].splitlines()[-1] if True else "")' || true)
+          cat > notas.md <<NOTAS
+          **Qual arquivo usar**
+
+          - **firmware.bin**: o de sempre. Pela página do Sabiá (Ajustes > Sistema > Atualizar o firmware) ou pelo cabo em **0x10000**. Mantém ajustes, senha e registro.
+          - **sabia-n16r8-completo.bin**: só pelo cabo, em **0x0**, para placa nova ou para recomeçar do zero. **Apaga os ajustes.**
+
+          Mudança mais recente: ${msg}
+          NOTAS
+          gh release create "$versao" saida/firmware.bin saida/sabia-*.bin \
+            -R ${{ github.repository }} --target ${{ github.sha }} --latest \
+            --title "Firmware $versao" --notes-file notas.md
