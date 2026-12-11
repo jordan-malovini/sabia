@@ -16,6 +16,7 @@
 // guardada só como hash com sal, e a sessão é um cookie HttpOnly.
 
 #include <Arduino.h>
+#include <DNSServer.h>
 #include <ESPmDNS.h>
 #include <Update.h>
 #include <WebServer.h>
@@ -79,6 +80,10 @@ static String nomeWifi, nomeAp;
 static uint32_t ultimoNtpMs = 0;  // relógio pela internet (ver acertarPelaInternet)
 static bool ntpFeito = false;
 
+// Portal: na rede própria, todo nome (google.com, o teste de internet do
+// celular...) aponta para o Sabiá, e o celular abre a página sozinho ao conectar.
+static DNSServer dnsPortal;
+
 static void ligarAp() {
   if (apLigado) return;
   String senha;
@@ -91,11 +96,14 @@ static void ligarAp() {
   apLigado = WiFi.softAP(nomeAp.c_str(), senha.c_str());
   if (apLigado) {
     Serial.printf("\r\nRede propria \"%s\" ligada. Pagina: http://%s\r\n", nomeAp.c_str(), WiFi.softAPIP().toString().c_str());
+    dnsPortal.setErrorReplyCode(DNSReplyCode::NoError);
+    dnsPortal.start(53, "*", WiFi.softAPIP());
   }
 }
 
 static void desligarAp() {
   if (!apLigado) return;
+  dnsPortal.stop();
   WiFi.softAPdisconnect(true);
   WiFi.mode(WIFI_STA);
   apLigado = false;
@@ -122,6 +130,7 @@ static void redeConfigurar() {
 
   WiFi.persistent(false);
   WiFi.setAutoReconnect(false);  // as novas tentativas são feitas em redeTick
+  dnsPortal.stop();
   WiFi.softAPdisconnect(true);
   WiFi.disconnect(true);
   apLigado = false;
@@ -870,11 +879,28 @@ static void tarefaWeb(void*) {
   servidor.on("/api/csv", HTTP_GET, tratarCsv);
   servidor.on("/teste-pinos", HTTP_GET, tratarTestePinos);
   servidor.on("/api/firmware", HTTP_POST, terminarFirmware, receberFirmware);
-  servidor.onNotFound([]() { responderErro(404, "Endereço não encontrado"); });
+  servidor.onNotFound([]() {
+    // Quem está na rede própria e pediu outro site (o teste de conexão do
+    // celular, por exemplo) vai para a página do Sabiá. Endereços do próprio
+    // Sabiá que não existem continuam dando 404.
+    if (apLigado) {
+      IPAddress ap = WiFi.softAPIP(), cliente = servidor.client().remoteIP();
+      String host = servidor.hostHeader();
+      bool daRedePropria = cliente[0] == ap[0] && cliente[1] == ap[1] && cliente[2] == ap[2];
+      bool hostNosso = host.isEmpty() || host == ap.toString() || host.startsWith("sabia");
+      if (daRedePropria && !hostNosso) {
+        servidor.sendHeader("Location", String("http://") + ap.toString() + "/", true);
+        servidor.send(302, TIPO_TEXTO, "");
+        return;
+      }
+    }
+    responderErro(404, "Endereço não encontrado");
+  });
   servidor.begin();
 
   for (;;) {
     servidor.handleClient();
+    if (apLigado) dnsPortal.processNextRequest();
     redeTick();
     ntpTick();
     driveTick();
