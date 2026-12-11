@@ -375,7 +375,8 @@ void test_estado_da_rega() {
   agenda.suspender(3, agora);
   regaParaJson(doc.to<JsonObject>(), c, agenda, true, agora);
   TEST_ASSERT_EQUAL(3, doc["pausaChuvaDias"].as<int>());
-  TEST_ASSERT_EQUAL_STRING("seg", doc["proximaRega"]["quando"].as<const char*>());
+  TEST_ASSERT_EQUAL(4, doc["pausaVoltaEmDias"].as<int>());  // às 21:00 a pausa começa amanhã
+  TEST_ASSERT_EQUAL_STRING("ter", doc["proximaRega"]["quando"].as<const char*>());
 
   // Sem relógio não há próxima rega.
   regaParaJson(doc.to<JsonObject>(), c, agenda, false, agora);

@@ -17,6 +17,7 @@
 
 #include <Arduino.h>
 #include <ESPmDNS.h>
+#include <Update.h>
 #include <WebServer.h>
 #include <WiFi.h>
 #include <esp_system.h>
@@ -668,6 +669,55 @@ static void tratarComando() {
 }
 
 // ---------------------------------------------------------------------------
+// Atualizar o firmware pela página (OTA): o firmware.bin vai para a outra
+// partição de programa; só no fim, conferido, ela passa a ser a de boot.
+// Configurações, senha e registro ficam onde estão.
+// ---------------------------------------------------------------------------
+static bool otaLogado = false;
+static String otaErro;
+
+static void receberFirmware() {
+  HTTPUpload& envio = servidor.upload();
+  if (envio.status == UPLOAD_FILE_START) {
+    otaErro = "";
+    otaLogado = sessaoAtual() != nullptr;
+    if (!otaLogado) return;
+    String nome = envio.filename;
+    nome.toLowerCase();
+    if (nome.indexOf("completo") >= 0) {  // a imagem completa começa no bootloader (0x0): não serve aqui
+      otaErro = "Use o firmware.bin (o arquivo completo é só para o cabo USB)";
+      return;
+    }
+    if (!Update.begin(UPDATE_SIZE_UNKNOWN, U_FLASH)) otaErro = Update.errorString();
+  } else if (envio.status == UPLOAD_FILE_WRITE) {
+    if (otaLogado && otaErro.isEmpty() && Update.write(envio.buf, envio.currentSize) != envio.currentSize) {
+      otaErro = Update.errorString();
+    }
+  } else if (envio.status == UPLOAD_FILE_END) {
+    if (otaLogado && otaErro.isEmpty() && !Update.end(true)) otaErro = Update.errorString();
+  } else if (envio.status == UPLOAD_FILE_ABORTED) {
+    Update.abort();
+    otaErro = "Envio interrompido";
+  }
+}
+
+static void terminarFirmware() {
+  if (!otaLogado) return responderErro(401, "Entre para continuar");
+  if (!otaErro.isEmpty()) {
+    if (Update.isRunning()) Update.abort();
+    return responderErro(400, otaErro.c_str());
+  }
+  responderOk();
+  {
+    Trava t;
+    controlador.pararTudo();  // a rega em andamento não fica pela metade com a placa reiniciando
+    registrarEvento("Firmware atualizado pela pagina: reiniciando");
+  }
+  delay(1500);
+  ESP.restart();
+}
+
+// ---------------------------------------------------------------------------
 // Configuração
 // ---------------------------------------------------------------------------
 static void tratarLerConfig() {
@@ -813,6 +863,7 @@ static void tarefaWeb(void*) {
   servidor.on("/api/historico", HTTP_GET, tratarHistorico);
   servidor.on("/api/csv", HTTP_GET, tratarCsv);
   servidor.on("/teste-pinos", HTTP_GET, tratarTestePinos);
+  servidor.on("/api/firmware", HTTP_POST, terminarFirmware, receberFirmware);
   servidor.onNotFound([]() { responderErro(404, "Endereço não encontrado"); });
   servidor.begin();
 

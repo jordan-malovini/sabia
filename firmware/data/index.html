@@ -807,7 +807,8 @@ function desenharSetores() {
     if (info.proxima === undefined) {
       // O controlador não manda a próxima rega de cada setor: a conta sai da agenda.
       const agora = e.hora ? new Date(e.hora) : new Date();
-      const px = proximoInicio(cfg, agora, i, e.pausaChuvaDias ? meiaNoite(agora, e.pausaChuvaDias) : null);
+      const volta = e.pausaVoltaEmDias ?? e.pausaChuvaDias;
+      const px = proximoInicio(cfg, agora, i, volta ? meiaNoite(agora, volta) : null);
       info.proxima = px ? `${rotuloDia(px.dias)} ${px.hora} · prog. ${LETRAS[px.programa]} · ${minutosSetor(cfg.programas[px.programa], i)} min` : null;
     }
     const regando = e.atual && e.atual.setor === n;
@@ -1227,7 +1228,10 @@ function htmlAjustes() {
       <div class="downloads">
         <button type="button" class="btn contorno" id="btnPadrao">Restaurar padrão</button>
         <button type="button" class="btn perigo" id="btnReiniciar">Reiniciar controlador</button>
-      </div>`),
+      </div>
+      <div class="campo"><span class="rotulo">Atualizar o firmware</span>
+        <label class="btn contorno" style="display:flex;align-items:center;justify-content:center">Escolher o firmware.bin<input type="file" id="arqFirmware" accept=".bin" hidden></label>
+        <p class="ajuda" id="textoFirmware">Use o <b>firmware.bin</b> (não o completo). Os ajustes, a senha e o registro continuam. Melhor pelo Wi-Fi da casa, sem rega em andamento.</p></div>`),
   ].join("");
 }
 
@@ -1316,6 +1320,24 @@ function ligarAjustes(raiz) {
     else if (b.id === "btnPadrao") confirmar("Restaurar padrão?", "Os ajustes voltam ao padrão de fábrica no formulário. Nada muda até você salvar.", "Restaurar", () => {
       const atual = estadoApp.rascunho; const p = configPadrao(); p.rede = atual.rede; estadoApp.rascunho = p; preencherAjustes(); marcarSujo(); });
     else if (b.id === "btnReiniciar") confirmar("Reiniciar o controlador?", "Qualquer rega em andamento para. Se a retomada estiver ligada, ela volta depois da espera.", "Reiniciar", () => enviar({ acao: "reiniciar" }, "Reiniciando…"));
+  });
+  $("#arqFirmware", raiz).addEventListener("change", ev => {
+    const f = ev.target.files[0]; ev.target.value = "";
+    if (!f || !exigirLogin()) return;
+    if (/completo/i.test(f.name)) { toast("Use o firmware.bin, não o completo"); return; }
+    confirmar("Atualizar o firmware?", `${f.name} (${Math.round(f.size / 1024)} KB). A rega em andamento para e o controlador reinicia no fim.`, "Atualizar", () => {
+      const texto = $("#textoFirmware"), dados = new FormData();
+      dados.append("firmware", f, f.name);
+      const x = new XMLHttpRequest();
+      x.open("POST", "/api/firmware");
+      x.upload.onprogress = p => { if (p.lengthComputable) texto.textContent = `Enviando… ${Math.round(p.loaded * 100 / p.total)} %`; };
+      x.onload = () => {
+        if (x.status === 200) { texto.textContent = "Gravado. Reiniciando… a página volta em uns 20 s."; toast("Firmware atualizado"); setTimeout(() => location.reload(), 20000); }
+        else { texto.textContent = `Não gravou: ${x.responseText || x.status}`; toast("A atualização falhou"); }
+      };
+      x.onerror = () => { texto.textContent = "A conexão caiu durante o envio. Nada foi trocado: tente de novo."; };
+      x.send(dados);
+    });
   });
   $("#arqImportar", raiz).addEventListener("change", async ev => {
     const f = ev.target.files[0]; if (!f) return;

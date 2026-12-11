@@ -129,13 +129,35 @@ bool Agenda::iniciarPrograma(uint8_t i) {
   return true;
 }
 
+bool Agenda::temInicioMaisTarde(const Momento& agora) const {
+  uint32_t hoje = diasDesde2000(agora.ano, agora.mes, agora.dia);
+  uint16_t minuto = static_cast<uint16_t>(agora.hora * 60 + agora.minuto);
+  for (uint8_t i = 0; i < NUM_PROGRAMAS; i++) {
+    const Programa& p = programas_[i];
+    if (!p.ativo || !diaPermitido(p, hoje) || duracaoTotalS(i) == 0) continue;
+    for (uint8_t k = 0; k < INICIOS_POR_PROGRAMA; k++) {
+      if (p.inicios[k] != SEM_HORARIO && p.inicios[k] < 1440 && p.inicios[k] >= minuto) return true;
+    }
+  }
+  return false;
+}
+
 void Agenda::suspender(uint8_t dias, const Momento& agora) {
   if (dias > SUSPENSAO_MAX_DIAS) dias = SUSPENSAO_MAX_DIAS;
-  suspensoAteDia_ = dias == 0 ? 0 : diasDesde2000(agora.ano, agora.mes, agora.dia) + dias;
+  uint32_t hoje = diasDesde2000(agora.ano, agora.mes, agora.dia);
+  // Ligada depois da última rega do dia, a pausa conta a partir de amanhã.
+  uint32_t primeiro = temInicioMaisTarde(agora) ? hoje : hoje + 1;
+  suspensoAteDia_ = dias == 0 ? 0 : primeiro + dias;
   if (dias > 0) nPendentes_ = 0;
 }
 
 uint8_t Agenda::diasSuspensos(const Momento& agora) const {
+  uint32_t hoje = diasDesde2000(agora.ano, agora.mes, agora.dia);
+  uint32_t primeiro = temInicioMaisTarde(agora) ? hoje : hoje + 1;
+  return suspensoAteDia_ > primeiro ? static_cast<uint8_t>(suspensoAteDia_ - primeiro) : 0;
+}
+
+uint8_t Agenda::diasAteVoltar(const Momento& agora) const {
   uint32_t hoje = diasDesde2000(agora.ano, agora.mes, agora.dia);
   return suspensoAteDia_ > hoje ? static_cast<uint8_t>(suspensoAteDia_ - hoje) : 0;
 }

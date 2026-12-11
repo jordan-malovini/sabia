@@ -98,8 +98,11 @@ class Agenda {
 
   // Suspensão por chuva: nenhum programa começa por `dias` dias, contando hoje.
   // 0 cancela a suspensão. Também descarta os programas em espera.
+  // Pausa por chuva de `dias` dias de rega. Se hoje ainda tem início marcado,
+  // hoje é o primeiro dia; se já passaram todos, a pausa começa amanhã.
   void suspender(uint8_t dias, const Momento& agora);
-  uint8_t diasSuspensos(const Momento& agora) const;
+  uint8_t diasSuspensos(const Momento& agora) const;    // dias de rega que ainda vão ser pulados
+  uint8_t diasAteVoltar(const Momento& agora) const;    // dias até a meia-noite em que a pausa acaba (0 = sem pausa)
   uint32_t suspensoAteDia() const { return suspensoAteDia_; }
   void definirSuspensoAteDia(uint32_t dia) { suspensoAteDia_ = dia; }
 
@@ -115,6 +118,7 @@ class Agenda {
   uint32_t duracaoTotalS(uint8_t i) const;
 
  private:
+  bool temInicioMaisTarde(const Momento& agora) const;  // algum início ainda hoje, depois de agora
   void verificarMinuto(uint32_t minutoAbs);
   void empilhar(uint8_t i, bool manual);
   void liberarPendente();
