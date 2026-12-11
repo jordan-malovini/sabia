@@ -163,7 +163,7 @@ function el(nome, attrs, pai) {
 function curva(p) {
   if (p.length < 2) return "";
   const n = p.length, d = [], m = [];
-  for (let i = 0; i < n - 1; i++) d.push((p[i+1][1] - p[i][1]) / (p[i+1][0] - p[i][0]));
+  for (let i = 0; i < n - 1; i++) { const dx = p[i+1][0] - p[i][0]; d.push(dx > 0 ? (p[i+1][1] - p[i][1]) / dx : 0); }
   m.push(d[0]);
   for (let i = 1; i < n - 1; i++) m.push(d[i-1] * d[i] <= 0 ? 0 : 2 / (1 / d[i-1] + 1 / d[i]));
   m.push(d[n-2]);
@@ -223,7 +223,7 @@ function grafico(titulo, unidade, tempos, series, op) {
       trecho = [];
     };
     serie.valores.forEach((v, i) => {
-      if (v == null) return;
+      if (v == null || !Number.isFinite(v)) return;
       if (anterior != null && tempos[i] - anterior > DIA) desenhar();
       trecho.push([x(i), y(v)]); anterior = tempos[i];
     });
@@ -275,8 +275,13 @@ function desenhar() {
     tempos = Array.from({length: Math.ceil(1440 / passo)}, (_, k) => ate + k * passo * 6e4);
     v = i => tempos.map((_, k) => { const c = clima.find(c => minutos(c[1]) === k * passo); return c ? c[2][i] : null; });
   } else if (porHora) {
-    tempos = clima.map(c => ms(c[0]) + minutos(c[1]) * 6e4);
-    v = i => col(i);
+    // Só entra leitura com hora que dá para ler, uma por horário (a última).
+    // Uma hora estragada ou repetida virava NaN ou divisão por zero na curva
+    // e apagava a linha dali em diante.
+    const porTempo = new Map();
+    clima.forEach(c => { const t = ms(c[0]) + minutos(c[1]) * 6e4; if (Number.isFinite(t)) porTempo.set(t, c); });
+    tempos = [...porTempo.keys()].sort((a, b) => a - b);
+    v = i => tempos.map(t => porTempo.get(t)[2][i]);
   } else {
     const comClima = tamanho === 30 ? diasDoPeriodo.map(iso) : dias.filter(d => clima.some(c => c[0] === d));
     tempos = comClima.map(ms);
