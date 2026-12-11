@@ -193,3 +193,7 @@ Nos períodos de 7 e 30 dias, os rótulos são o dia da semana ou o dia do mês,
 Sem relógio (RTC) o controlador não sabe a data e não grava o registro: todas as listas vêm vazias e o CSV responde `404`.
 
 `GET /api/csv?tipo=chuva|clima|regas&periodo=...` devolve um CSV com `;` como separador e vírgula decimal, que abre direto no Excel em português.
+
+## Atualizar o firmware
+
+`POST /api/firmware` (com sessão), `multipart/form-data` com o `firmware.bin`. O arquivo vai para a outra partição de programa (OTA) e só vira a de boot se chegar inteiro e conferido; senão nada muda. No fim, a rega em andamento para e o ESP reinicia. Ajustes, senha e registro ficam. O `sabia-n16r8-completo.bin` é recusado (ele começa no bootloader e é só para o cabo USB, em 0x0).

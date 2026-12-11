@@ -548,6 +548,7 @@ void regaParaJson(JsonObject o, const Controlador& c, const Agenda& a, bool temH
     o["proximaRega"] = static_cast<const char*>(nullptr);
   }
   o["pausaChuvaDias"] = temHora ? a.diasSuspensos(agora) : 0;
+  o["pausaVoltaEmDias"] = temHora ? a.diasAteVoltar(agora) : 0;
 }
 
 // ---------------------------------------------------------------------------

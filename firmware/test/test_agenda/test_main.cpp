@@ -255,10 +255,11 @@ void test_proximo_inicio() {
   TEST_ASSERT_TRUE(a.proximoInicio(em(2026, 11, 12, 19, 0), prog, minuto, faltam));
   TEST_ASSERT_EQUAL(0, prog);            // A, amanhã às 06:00
   TEST_ASSERT_EQUAL(11 * 60, faltam);
-  a.suspender(3, em(2026, 11, 12, 19, 0));  // dias 12, 13 e 14
+  a.suspender(3, em(2026, 11, 12, 19, 0));  // depois da última rega: dias 13, 14 e 15
+  TEST_ASSERT_EQUAL(3, a.diasSuspensos(em(2026, 11, 12, 19, 0)));
   TEST_ASSERT_TRUE(a.proximoInicio(em(2026, 11, 12, 19, 0), prog, minuto, faltam));
   TEST_ASSERT_EQUAL(0, prog);
-  TEST_ASSERT_EQUAL((5 + 48 + 6) * 60, faltam);  // dia 15 às 06:00
+  TEST_ASSERT_EQUAL((5 + 72 + 6) * 60, faltam);  // dia 16 às 06:00
 }
 
 // Decisor de mentira: adia quando mandado e corta o setor 1 pela metade e pula o 2.
@@ -334,8 +335,21 @@ void test_decisor_nao_vale_para_inicio_manual() {
   TEST_ASSERT_EQUAL(60, c.itemFila(1).duracaoS);
 }
 
+void test_pausa_a_noite_comeca_amanha() {
+  SaidasSimples s; Controlador c(s, configRapida()); c.iniciar();
+  Agenda a(c); programaPadrao(a);  // rega às 06:00
+  a.suspender(1, em(2026, 12, 10, 21, 0));  // à noite, depois da rega do dia
+  TEST_ASSERT_EQUAL(1, a.diasSuspensos(em(2026, 12, 10, 21, 0)));
+  TEST_ASSERT_EQUAL(2, a.diasAteVoltar(em(2026, 12, 10, 21, 0)));
+  a.tick(em(2026, 12, 11, 5, 59)); a.tick(em(2026, 12, 11, 6, 0)); c.tick(relogioMs += 100);
+  TEST_ASSERT_FALSE(regando(c));  // dia 11 pulado
+  a.tick(em(2026, 12, 12, 5, 59)); a.tick(em(2026, 12, 12, 6, 0)); c.tick(relogioMs += 100);
+  TEST_ASSERT_TRUE(regando(c));   // volta no dia 12
+}
+
 int main(int, char**) {
   UNITY_BEGIN();
+  RUN_TEST(test_pausa_a_noite_comeca_amanha);
   RUN_TEST(test_calendario);
   RUN_TEST(test_dispara_no_horario);
   RUN_TEST(test_rega_todos_os_dias_no_mesmo_horario);
