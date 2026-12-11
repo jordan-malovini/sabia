@@ -38,6 +38,7 @@
 #include <esp_idf_version.h>
 #include <esp_system.h>
 #include <esp_task_wdt.h>
+#include <time.h>
 
 #include "Agenda.h"
 #include "Controlador.h"
@@ -90,7 +91,8 @@ static RTC_DS1307 rtc;  // o Wokwi só tem o DS1307
 static RTC_DS3231 rtc;
 #endif
 static bool temRtc = false;
-static bool rtcPerdeuHora = false;  // o RTC parou sem energia: bateria fraca ou faltando
+static bool rtcPerdeuHora = false;
+static bool horaPelaInternet = false;  // sem RTC, usando a hora da internet  // o RTC parou sem energia: bateria fraca ou faltando
 
 // Pluviômetro: cada basculada fecha o reed e gera um pulso.
 static volatile uint32_t pulsosChuva = 0;
@@ -116,17 +118,39 @@ DadosTela sabia::lerDados() {
   // O relógio é lido no máximo 4 vezes por segundo, para não ocupar o I2C.
   static DadosTela d;
   static uint32_t ultimaLeituraMs = 0;
-  bool lerRelogio = temRtc && (!d.temHora || millis() - ultimaLeituraMs >= 250);
-  if (lerRelogio) {
-    ultimaLeituraMs = millis();
+  bool lerRelogio = !d.temHora || millis() - ultimaLeituraMs >= 250;
+  bool leu = false;
+  uint16_t ano = 0;
+  uint8_t mes = 0, dia = 0, hora = 0, minuto = 0, segundo = 0;
+  if (lerRelogio && temRtc) {
     DateTime agora = rtc.now();
+    ano = agora.year(); mes = agora.month(); dia = agora.day();
+    hora = agora.hour(); minuto = agora.minute(); segundo = agora.second();
+    leu = true;
+    horaPelaInternet = false;
+  } else if (lerRelogio) {
+    // Plano B, sem o RTC: a hora da internet (NTP), se já chegou. Sem internet
+    // depois de uma queda de energia, fica sem hora até ela voltar.
+    time_t s = time(nullptr);
+    struct tm t;
+    localtime_r(&s, &t);
+    if (t.tm_year + 1900 >= 2024) {
+      ano = static_cast<uint16_t>(t.tm_year + 1900); mes = static_cast<uint8_t>(t.tm_mon + 1);
+      dia = static_cast<uint8_t>(t.tm_mday); hora = static_cast<uint8_t>(t.tm_hour);
+      minuto = static_cast<uint8_t>(t.tm_min); segundo = static_cast<uint8_t>(t.tm_sec);
+      leu = true;
+      horaPelaInternet = true;
+    }
+  }
+  if (leu) {
+    ultimaLeituraMs = millis();
     d.temHora = true;
-    d.hora = agora.hour();
-    d.minuto = agora.minute();
-    d.segundo = agora.second();
-    d.dia = agora.day();
-    d.mes = agora.month();
-    d.agora.ano = agora.year();
+    d.hora = hora;
+    d.minuto = minuto;
+    d.segundo = segundo;
+    d.dia = dia;
+    d.mes = mes;
+    d.agora.ano = ano;
     d.agora.mes = d.mes;
     d.agora.dia = d.dia;
     d.agora.hora = d.hora;
@@ -144,6 +168,7 @@ DadosTela sabia::lerDados() {
 
 bool sabia::temRelogio() { return temRtc; }
 bool sabia::relogioPerdeuHora() { return rtcPerdeuHora; }
+bool sabia::horaDaInternet() { return horaPelaInternet; }
 
 bool sabia::acertarRelogio(uint16_t ano, uint8_t mes, uint8_t dia, uint8_t hora, uint8_t minuto, uint8_t segundo) {
   if (!temRtc || ano < 2024 || ano > 2099 || mes < 1 || mes > 12 || dia < 1 || dia > 31 || hora > 23 || minuto > 59 || segundo > 59) return false;

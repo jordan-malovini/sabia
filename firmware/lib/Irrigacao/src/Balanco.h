@@ -56,6 +56,10 @@ class BalancoHidrico {
   // deixa de ser confiável até o próximo fechamento completo.
   void fecharDia(float chuvaMm, float et0Mm);
 
+  // "Solo cheio": todos os setores com o saldo na capacidade, e a conta volta
+  // a valer (para recomeçar na instalação ou depois de uma chuva não medida).
+  void encher();
+
   float saldoMm(uint8_t setor) const;
   float deficitMm(uint8_t setor) const;
   uint8_t saldoPct(uint8_t setor) const;

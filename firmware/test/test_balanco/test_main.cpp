@@ -200,8 +200,24 @@ void test_chuva_das_ultimas_24_horas() {
   TEST_ASSERT_TRUE(perto(0.4f, c.total(h + 47)));
 }
 
+void test_solo_cheio_recomeca_a_conta() {
+  BalancoHidrico b;
+  ParametrosSetor setores[NUM_SETORES];
+  ParametrosSolo solo;
+  b.definir(setores, solo);
+  b.fecharDia(0, 30.0f);
+  b.fecharDia(0, 30.0f);  // seca tudo
+  b.fecharDia(0, NAN);    // dia perdido: conta deixa de valer
+  TEST_ASSERT_FALSE(b.confiavel());
+  TEST_ASSERT_EQUAL_UINT8(0, b.saldoPct(1));
+  b.encher();
+  TEST_ASSERT_TRUE(b.confiavel());
+  for (uint8_t s = 1; s <= NUM_SETORES; s++) TEST_ASSERT_EQUAL_UINT8(100, b.saldoPct(s));
+}
+
 int main(int, char**) {
   UNITY_BEGIN();
+  RUN_TEST(test_solo_cheio_recomeca_a_conta);
   RUN_TEST(test_dia_do_ano);
   RUN_TEST(test_radiacao_confere_com_a_fao);
   RUN_TEST(test_et0_hargreaves);

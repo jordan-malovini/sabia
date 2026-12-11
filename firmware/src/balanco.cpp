@@ -108,6 +108,12 @@ float balancoFecharDia(const RegistroDia& dia) {
   return et0;
 }
 
+void balancoEncher() {
+  balanco.encher();
+  gravarSaldo();
+  registrarEvento("Balanco reiniciado: solo cheio em todos os setores");
+}
+
 // Dias em que o controlador ficou desligado: não se sabe quanto evaporou.
 void balancoDiasPerdidos() {
   balanco.fecharDia(0, NAN);
