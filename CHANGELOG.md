@@ -4,6 +4,12 @@ Formato: uma seção por versão, da mais nova para a mais antiga.
 
 ## [0.1] - em desenvolvimento
 
+### Mudado (13/12/2026)
+- Página pronta para aparecer dentro do Ninho: endereços relativos ("./api/...", funcionam direto e pelo Ninho em
+  `/m/<n>/`) e `?embutido` no endereço mostra só os Ajustes, sem menu. O Ninho usa isso em Ajustes de cada módulo,
+  com a mesma tela daqui, em vez de um formulário próprio.
+- Os Ajustes são redesenhados quando a sessão muda na primeira resposta do controlador.
+
 ### Adicionado
 - Porta de entrada em um ESP32-C3 (`tools/porta-remota`): abre a própria página do Sabiá de fora, pelo Tailscale.
 - Latitude aceita qualquer número de casas decimais na página.
