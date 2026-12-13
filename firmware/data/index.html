@@ -167,6 +167,12 @@ details.grupo>summary small{font-weight:400;color:var(--suave);font-size:12px;ma
 .barra-salvar p{flex:1;font-size:13px}
 .barra-salvar .btn{min-height:40px}
 @media (min-width:900px){.barra-salvar{left:220px;bottom:0}}
+/* ?embutido: só os Ajustes, dentro do Ninho (sem menu, sem cabeçalho, sem faixa de demonstração) */
+html.embutido .lateral,html.embutido .navinferior,html.embutido .topo,html.embutido #faixaDemo,html.embutido #chipSessao{display:none!important}
+html.embutido .app{padding-left:0!important;min-height:0!important}
+html.embutido .conteudo{padding:0 0 16px!important;max-width:none}
+html.embutido body{background:transparent}
+html.embutido .barra-salvar{position:sticky!important;left:0!important;bottom:0!important;margin-top:12px}
 
 /* Diálogos e avisos */
 dialog{border:0;border-radius:16px;padding:20px;width:min(420px,calc(100vw - 32px));color:var(--texto)}
@@ -336,6 +342,13 @@ dialog .acoes-dialogo .btn{flex:1}
 <div class="toast oculto" id="toast" role="status"></div>
 
 <script>
+// ?embutido: a página aparece dentro do Ninho (Ajustes de cada módulo), só com os Ajustes e
+// sem menu. Os pedidos passam pelo Ninho (/m/<n>/...), que põe a senha deste controlador neles.
+const EMBUTIDO = new URLSearchParams(location.search).has("embutido");
+if (EMBUTIDO) document.documentElement.classList.add("embutido");
+// Endereços relativos ("./api/estado"): funcionam direto no controlador e também pelo Ninho em /m/<n>/.
+const endereco = caminho => caminho.startsWith("/") ? "." + caminho : caminho;
+
 "use strict";
 /* =====================================================================
    SABIÁ - página web local
@@ -456,7 +469,7 @@ const demo = {
   fila: [{ setor: 5, duracaoS: 30 * 60 }, { setor: 6, duracaoS: 40 * 60 }, { setor: 7, duracaoS: 35 * 60 }, { setor: 8, duracaoS: 40 * 60 }],
   saldo: [62, 38, 80, 15, 71, 45, 55, 28],
   adiado: { 3: "amanhã, 20:00" },
-  logado: false,
+  logado: EMBUTIDO,  // dentro do Ninho a demonstração já entra
   eventos: [
     ["sáb 14:20", "Setor 4 iniciou (programa A, 40 min)"],
     ["sáb 13:05", "Chuva começou"],
@@ -579,13 +592,13 @@ const api = {
   async iniciar() {
     if (location.protocol === "file:") { this.modoDemo = true; return; }
     try {
-      const r = await fetch("/api/estado", { cache: "no-store" });
+      const r = await fetch(endereco("/api/estado"), { cache: "no-store" });
       if (!r.ok) throw 0;
       await r.json();
     } catch { this.modoDemo = true; }
   },
   async req(caminho, opcoes = {}) {
-    const r = await fetch(caminho, { cache: "no-store", headers: { "Content-Type": "application/json" }, ...opcoes });
+    const r = await fetch(endereco(caminho), { cache: "no-store", headers: { "Content-Type": "application/json" }, ...opcoes });
     if (r.status === 401) { estadoApp.logado = false; throw new Error("Entre para enviar comandos"); }
     if (!r.ok) throw new Error((await r.text()) || `Erro ${r.status}`);
     return r.json();
@@ -606,7 +619,7 @@ const api = {
     return this.req("/api/sessao", { method: "POST", body: JSON.stringify({ senha }) });
   },
   async sair() { if (this.modoDemo) { demo.logado = false; return; } return this.req("/api/sessao", { method: "DELETE" }); },
-  csvUrl(tipo, periodo) { return `/api/csv?tipo=${tipo}&periodo=${periodo}`; },
+  csvUrl(tipo, periodo) { return endereco(`/api/csv?tipo=${tipo}&periodo=${periodo}`); },
 };
 
 /* ---------------------------------------------------------------------
@@ -640,6 +653,7 @@ async function enviar(cmd, msgOk) {
    --------------------------------------------------------------------- */
 const TITULOS = { painel: "Painel", clima: "Clima", historico: "Histórico", ajustes: "Ajustes" };
 function irPara(pagina) {
+  if (EMBUTIDO) pagina = "ajustes";
   if (!TITULOS[pagina]) pagina = "painel";
   estadoApp.pagina = pagina;
   $$(".pagina").forEach(p => p.classList.toggle("oculto", p.id !== pagina));
@@ -1331,7 +1345,7 @@ function ligarAjustes(raiz) {
       const texto = $("#textoFirmware"), dados = new FormData();
       dados.append("firmware", f, f.name);
       const x = new XMLHttpRequest();
-      x.open("POST", "/api/firmware");
+      x.open("POST", endereco("/api/firmware"));
       x.upload.onprogress = p => { if (p.lengthComputable) texto.textContent = `Enviando… ${Math.round(p.loaded * 100 / p.total)} %`; };
       x.onload = () => {
         if (x.status === 200) { texto.textContent = "Gravado. Reiniciando… a página volta em uns 20 s."; toast("Firmware atualizado"); setTimeout(() => location.reload(), 20000); }
@@ -1404,7 +1418,10 @@ async function atualizar() {
   try {
     if (api.modoDemo) demo.tick();
     const e = await api.estado();
+    const logadoAntes = estadoApp.logado;
     estadoApp.estado = e; estadoApp.logado = !!e.sessao?.logado; estadoApp.ultimaAtualizacao = Date.now();
+    // A sessão só se sabe com a primeira resposta: redesenha os Ajustes se ela mudou (sem apagar o que está sendo editado).
+    if (logadoAntes !== estadoApp.logado && !estadoApp.sujo) preencherSeAjustes();
     if (estadoApp.pagina === "painel") desenharPainel();
   } catch { /* mantém os últimos dados; o topo mostra que estão velhos */ }
   desenharTopo();
