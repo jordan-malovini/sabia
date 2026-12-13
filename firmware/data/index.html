@@ -1194,7 +1194,7 @@ function htmlAjustes() {
         ${[10, 20, 30, 60].map(m => `<option value="${m}">${m === 60 ? "1 hora" : m + " min"}</option>`).join("")}</select>
         <p class="ajuda">Temperatura, umidade, pressão e luz: cada ponto do gráfico do dia é a média desse intervalo. Menor = mais detalhe e arquivo maior.</p></div>`),
     grupo("Vento e previsão do tempo", "aspersão e chuva prevista", `
-      <p class="ajuda">A previsão vem do Open-Meteo pela internet (Wi-Fi da casa) e precisa da latitude e da longitude em Estação meteorológica. Vale só para as regas da agenda: ligar na mão não espera nada.</p>
+      <p class="ajuda">A previsão vem do Open-Meteo pela internet (Wi-Fi) e precisa da latitude e da longitude em Estação meteorológica. Vale só para as regas da agenda: ligar na mão não espera nada.</p>
       ${campoInterruptor("previsao.vento.ativo", "Aspersão espera o vento baixar", "Com vento forte, o setor de aspersão vai para o fim da fila e o gotejo segue. O vento é conferido só na partida do setor.")}
       ${campoNumero("previsao.vento.limiteMs", "Vento forte a partir de", "m/s", 'min="1" max="20" step="0.5"', "4 m/s ≈ 14 km/h. Para voltar a regar, o vento tem de cair 1 m/s abaixo disso.")}
       ${campoInterruptor("previsao.vento.usarRajada", "Comparar pela rajada", "Desligado, usa o vento médio.")}
@@ -1215,11 +1215,11 @@ function htmlAjustes() {
           .map(f => `<option value="${f}">${f.replace("America/", "").replace("_", " ")}</option>`).join("")}</select></div>
       <button type="button" class="btn contorno" id="btnAcertarHora">Usar a hora deste aparelho</button>`),
     grupo("Rede", "Wi-Fi e rede própria", `
-      ${campoTexto("rede.wifiNome", "Wi-Fi da casa", "text", "", 'autocomplete="off"')}
+      ${campoTexto("rede.wifiNome", "Wi-Fi", "text", "", 'autocomplete="off"')}
       ${campoTexto("rede.wifiSenha", "Senha do Wi-Fi", "password", "Deixe em branco para manter a atual.", 'autocomplete="new-password"')}
       ${campoTexto("rede.apNome", "Nome da rede própria (AP)", "text", "", 'maxlength="32"')}
       ${campoTexto("rede.apSenha", "Senha da rede própria", "password", "Mínimo de 8 caracteres. Em branco mantém a atual.", 'autocomplete="new-password" minlength="8"')}
-      ${campoInterruptor("rede.apSempre", "Manter a rede própria sempre ligada", "Se desligado, ela só liga quando o Wi-Fi da casa falha.")}`),
+      ${campoInterruptor("rede.apSempre", "Manter a rede própria sempre ligada", "Se desligado, ela só liga quando o Wi-Fi falha.")}`),
     grupo("Registro e nuvem", "cartão SD e Google Drive", `
       ${campoNumero("registro.diasNoCartao", "Dias guardados no cartão", "dias", 'min="1" max="60" step="1"')}
       ${campoInterruptor("registro.drive", "Enviar ao Google Drive")}
@@ -1247,7 +1247,7 @@ function htmlAjustes() {
       </div>
       <div class="campo"><span class="rotulo">Atualizar o firmware</span>
         <label class="btn contorno" style="display:flex;align-items:center;justify-content:center">Escolher o firmware.bin<input type="file" id="arqFirmware" accept=".bin" hidden></label>
-        <p class="ajuda" id="textoFirmware">Use o <b>firmware.bin</b> (não o completo). Os ajustes, a senha e o registro continuam. Melhor pelo Wi-Fi da casa, sem rega em andamento.</p></div>`),
+        <p class="ajuda" id="textoFirmware">Use o <b>firmware.bin</b> (não o completo). Os ajustes, a senha e o registro continuam. Melhor pelo Wi-Fi, sem rega em andamento.</p></div>`),
   ].join("");
 }
 
