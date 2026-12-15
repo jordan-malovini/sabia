@@ -19,7 +19,7 @@
 
 namespace sabia {
 
-constexpr uint8_t VERSAO_PONTO = 1;
+constexpr uint8_t VERSAO_PONTO = 2;
 constexpr uint8_t MAX_ITENS_PONTO = 1 + CAPACIDADE_FILA;
 
 struct PontoSalvo {
@@ -27,6 +27,7 @@ struct PontoSalvo {
   uint8_t n = 0;                       // 0 = nada a retomar
   Pedido itens[MAX_ITENS_PONTO] = {};  // o primeiro é o setor que estava regando
   uint32_t minutoAbs = 0;              // hora da gravação (0 = sem relógio)
+  uint32_t regadoS = 0;                // quanto do primeiro setor já regou nesta rodada (nunca foi registrado)
 };
 
 // Tira um ponto salvo do estado atual do controlador.
@@ -69,6 +70,8 @@ class Retomada {
   uint8_t primeiroSetor() const { return ponto_.n > 0 ? ponto_.itens[0].setor : 0; }
   uint8_t totalSetores() const { return ponto_.n; }
   uint32_t minutosSemEnergia() const { return minutosFora_; }
+  bool tempoForaConhecido() const { return foraConhecido_; }  // false sem relógio dos dois lados
+  uint32_t restanteS() const { return ponto_.n > 0 ? ponto_.itens[0].duracaoS : 0; }  // o que falta do primeiro setor
 
  private:
   ConfigRetomada config_;
@@ -76,6 +79,7 @@ class Retomada {
   EstadoRetomada estado_ = EstadoRetomada::Inativa;
   uint32_t inicioMs_ = 0;
   uint32_t minutosFora_ = 0;
+  bool foraConhecido_ = false;
   bool pular_ = false;
 };
 

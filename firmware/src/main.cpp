@@ -386,6 +386,13 @@ static void salvarPontoSePreciso() {
 static void carregarPonto() {
   if (memoria.getBytesLength("ponto") != sizeof(PontoSalvo)) return;
   memoria.getBytes("ponto", &ultimoPonto, sizeof(ultimoPonto));
+  // A parte do setor que regou antes da queda nunca foi registrada (o registro sai
+  // quando o setor termina). Entra agora, uma vez só: zera no ponto guardado.
+  if (ultimoPonto.n > 0 && ultimoPonto.regadoS > 0) {
+    registrarRega(ultimoPonto.itens[0].setor, ultimoPonto.regadoS, true);
+    ultimoPonto.regadoS = 0;
+    memoria.putBytes("ponto", &ultimoPonto, sizeof(ultimoPonto));
+  }
   retomada.iniciar(ultimoPonto, minutoAgora(), millis());
   switch (retomada.estado()) {
     case EstadoRetomada::Aguardando:
@@ -641,8 +648,18 @@ void setup() {
     registrarEvento("Relogio parou sem energia: trocar a bateria do RTC");
   }
   carregarPonto();
-  if (retomada.estado() == EstadoRetomada::Aguardando) registrarEvento("Energia voltou: rega esperando para retomar");
-  else if (retomada.estado() == EstadoRetomada::Descartada) registrarEvento("Energia voltou tarde demais: rega nao retomada");
+  {
+    char texto[TAMANHO_EVENTO];
+    char fora[24] = "";  // "(fora ~21 min)": só quando os dois lados tinham relógio
+    if (retomada.tempoForaConhecido()) snprintf(fora, sizeof(fora), " (fora ~%lu min)", static_cast<unsigned long>(retomada.minutosSemEnergia()));
+    if (retomada.estado() == EstadoRetomada::Aguardando) {
+      snprintf(texto, sizeof(texto), "Energia voltou%s: esperando para retomar", fora);
+      registrarEvento(texto);
+    } else if (retomada.estado() == EstadoRetomada::Descartada) {
+      snprintf(texto, sizeof(texto), "Energia voltou%s: rega nao retomada", fora);
+      registrarEvento(texto);
+    }
+  }
   webIniciar();
   ajuda();
   iniciarWatchdog();
@@ -679,9 +696,14 @@ void loop() {
   uint32_t agora = millis();
   Estado antes = controlador.estado();
   uint8_t setorAntes = controlador.setorAtivo();
+  uint8_t setorRetomado = retomada.primeiroSetor();
+  uint32_t faltaS = retomada.restanteS();
   if (retomada.tick(controlador, agora)) {
     Serial.print("\r\nRetomando a rega interrompida\r\n");
-    registrarEvento("Rega interrompida retomada");
+    char texto[TAMANHO_EVENTO];
+    if (faltaS >= 60) snprintf(texto, sizeof(texto), "Rega interrompida retomada: setor %u, faltam %lu min", setorRetomado, static_cast<unsigned long>((faltaS + 30) / 60));
+    else snprintf(texto, sizeof(texto), "Rega interrompida retomada: setor %u, faltam %lu s", setorRetomado, static_cast<unsigned long>(faltaS));
+    registrarEvento(texto);
   }
   controlador.tick(agora);
   if (controlador.estado() != antes || controlador.setorAtivo() != setorAntes) {

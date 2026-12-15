@@ -44,6 +44,8 @@ static ResumoDia resumos[MAX_RESUMOS];
 static uint8_t nResumos = 0;
 static char eventosPendentes[MAX_PENDENTES_BOOT][TAMANHO_EVENTO];
 static uint8_t nEventosPendentes = 0;
+static uint8_t regaPendenteSetor = 0;  // rega de antes da queda, registrada no boot antes de haver data
+static uint32_t regaPendenteS = 0;
 
 static void caminhoDoDia(uint32_t dia, char saida[20]) {
   char data[11];
@@ -255,6 +257,11 @@ void registroTick(const DadosTela& d, uint32_t pulsosChuva) {
     ultimoMinuto = minuto;  // os eventos do boot saem com a hora certa, não 00:00
     for (uint8_t i = 0; i < nEventosPendentes; i++) registrarEvento(eventosPendentes[i]);
     nEventosPendentes = 0;
+    if (regaPendenteSetor != 0) {
+      uint8_t setor = regaPendenteSetor;
+      regaPendenteSetor = 0;
+      registrarRega(setor, regaPendenteS, true);
+    }
   } else if (dia != hoje.dia()) {
     uint32_t anterior = hoje.dia();
     fecharDia();
@@ -279,10 +286,16 @@ void registroLeitura(const Leitura& leitura) {
   hoje.temperatura(ultimoMinuto, leitura.tempC);
 }
 
-void registrarRega(uint8_t setor, uint32_t segundos) {
-  if (!diaAberto) return;
+void registrarRega(uint8_t setor, uint32_t segundos, bool interrompida) {
+  if (!diaAberto) {
+    if (interrompida) {  // começo do boot, ainda sem data: guarda para depois
+      regaPendenteSetor = setor;
+      regaPendenteS = segundos;
+    }
+    return;
+  }
   char linha[TAMANHO_LINHA];
-  hoje.rega(ultimoMinuto, setor, segundos, linha);
+  hoje.rega(ultimoMinuto, setor, segundos, linha, interrompida);
   gravarNoDia(linha);
   balancoRega(setor, segundos);
 }

@@ -71,7 +71,8 @@ class RegistroDia {
   // (TAMANHO_LINHA bytes) o texto a gravar no arquivo, sem a quebra de linha.
   void chuva(uint16_t minutoDoDia, float mm, char* linha = nullptr);
   void clima(uint16_t minutoDoDia, const HoraClima& hora, char* linha = nullptr);
-  void rega(uint16_t minutoDoDia, uint8_t setor, uint32_t segundos, char* linha = nullptr);
+  // interrompida: a energia caiu no meio e esta é a parte que regou antes da queda.
+  void rega(uint16_t minutoDoDia, uint8_t setor, uint32_t segundos, char* linha = nullptr, bool interrompida = false);
   void evento(uint16_t minutoDoDia, const char* texto, char* linha = nullptr);
 
   // Temperatura lida agora: entra na máxima e na mínima do dia sem esperar a hora fechar.

@@ -75,6 +75,17 @@ void test_rega_conta_vezes_e_tempo() {
   TEST_ASSERT_EQUAL_STRING("Setor 4 regou 40 min", d.eventoRecente(1).texto);
 }
 
+void test_rega_interrompida_conta_e_avisa() {
+  RegistroDia d;
+  char linha[TAMANHO_LINHA];
+  d.rega(7 * 60 + 52, 6, 24 * 60, linha, true);
+  TEST_ASSERT_EQUAL_STRING("R;07:52;6;1440", linha);  // a linha do arquivo é a mesma de sempre
+  d.rega(8 * 60 + 8, 6, 6 * 60, linha);
+  TEST_ASSERT_EQUAL_UINT32(30 * 60, d.segundos(6));   // as duas partes somam a rega inteira
+  TEST_ASSERT_EQUAL_STRING("Setor 6 regou 6 min", d.eventoRecente(0).texto);
+  TEST_ASSERT_EQUAL_STRING("Setor 6 regou 24 min (antes da queda)", d.eventoRecente(1).texto);
+}
+
 void test_eventos_guardam_so_os_mais_recentes() {
   RegistroDia d;
   char linha[TAMANHO_LINHA], texto[24];
@@ -249,6 +260,7 @@ void test_vento_na_linha_e_no_resumo() {
 int main(int, char**) {
   UNITY_BEGIN();
   RUN_TEST(test_vento_na_linha_e_no_resumo);
+  RUN_TEST(test_rega_interrompida_conta_e_avisa);
   RUN_TEST(test_dia_vazio);
   RUN_TEST(test_chuva_soma_por_hora);
   RUN_TEST(test_clima_guarda_maxima_e_minima);
