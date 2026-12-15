@@ -59,6 +59,22 @@ void test_captura_setor_atual_e_fila() {
   TEST_ASSERT_EQUAL(1000, p.minutoAbs);
 }
 
+void test_nada_regado_antes_da_abertura_da_valvula() {
+  SaidasSimples s; Controlador c(s, configTeste()); c.iniciar();
+  c.pedir(3, 600);
+  c.tick(agora);
+  TEST_ASSERT_EQUAL(0, capturarPonto(c, 1000).regadoS);  // ainda abrindo a válvula: nada saiu
+}
+
+void test_sem_relogio_nao_sabe_quanto_ficou_fora() {
+  SaidasSimples s; Controlador c(s, configTeste()); c.iniciar();
+  PontoSalvo p; p.n = 1; p.itens[0] = {4, 200}; p.minutoAbs = 0;
+  Retomada r;
+  r.iniciar(p, 1001, agora);
+  TEST_ASSERT_TRUE(r.aguardando());
+  TEST_ASSERT_FALSE(r.tempoForaConhecido());
+}
+
 void test_captura_parado_e_vazia() {
   SaidasSimples s; Controlador c(s, configTeste()); c.iniciar();
   TEST_ASSERT_EQUAL(0, capturarPonto(c, 1000).n);
@@ -88,6 +104,7 @@ void test_espera_e_retoma_com_o_tempo_que_faltava() {
   SaidasSimples s; Controlador c(s, configTeste()); montarRega(c);
   avancar(c, 2000 + 100000);
   PontoSalvo p = capturarPonto(c, 1000);
+  TEST_ASSERT_EQUAL(100, p.regadoS);  // 100 s do setor 3 já saíram, e ainda não estão em nenhum registro
 
   // A energia cai e volta 5 minutos depois: controlador novo, tudo desligado.
   SaidasSimples s2; Controlador c2(s2, configTeste()); c2.iniciar();
@@ -96,6 +113,8 @@ void test_espera_e_retoma_com_o_tempo_que_faltava() {
   r.iniciar(p, 1005, agora);
   TEST_ASSERT_TRUE(r.aguardando());
   TEST_ASSERT_EQUAL(5, r.minutosSemEnergia());
+  TEST_ASSERT_TRUE(r.tempoForaConhecido());
+  TEST_ASSERT_EQUAL(500, r.restanteS());
   TEST_ASSERT_EQUAL(3, r.primeiroSetor());
   TEST_ASSERT_EQUAL(600, r.faltamS(agora));
 
@@ -181,6 +200,8 @@ void test_pontos_iguais_ignora_a_hora() {
 int main(int, char**) {
   UNITY_BEGIN();
   RUN_TEST(test_captura_setor_atual_e_fila);
+  RUN_TEST(test_nada_regado_antes_da_abertura_da_valvula);
+  RUN_TEST(test_sem_relogio_nao_sabe_quanto_ficou_fora);
   RUN_TEST(test_captura_parado_e_vazia);
   RUN_TEST(test_captura_durante_a_troca);
   RUN_TEST(test_captura_no_fim_nao_repete_o_setor);

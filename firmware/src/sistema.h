@@ -60,7 +60,7 @@ bool sensoresTemLuz();                   // VEML7700 respondendo
 void registroIniciar();
 void registroTick(const DadosTela& dados, uint32_t pulsosChuva);
 void registroLeitura(const Leitura& leitura);
-void registrarRega(uint8_t setor, uint32_t segundos);
+void registrarRega(uint8_t setor, uint32_t segundos, bool interrompida = false);  // interrompida: parte regada antes de uma queda de energia
 void registrarEvento(const char* texto);
 const RegistroDia& registroHoje();
 float registroChuvaHojeMm();
