@@ -465,6 +465,7 @@ static void tratarEstado() {
     JsonDocument doc;
     DadosTela d = lerDados();
     doc["versao"] = SABIA_VERSAO;
+    doc["compilado"] = __DATE__ " " __TIME__;  // quando este firmware foi feito (hora do servidor, UTC)
     if (d.temHora) {
       char hora[48];  // folga para o compilador não reclamar de texto cortado
       int fuso = (ajustes.fusoMin < 0 ? -ajustes.fusoMin : ajustes.fusoMin) % 1440;

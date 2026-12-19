@@ -1268,7 +1268,7 @@ function preencherAjustes() {
   if (e) $("#textoPausa").textContent = e.pausaChuvaDias
     ? `Regas em pausa por ${e.pausaChuvaDias} ${e.pausaChuvaDias === 1 ? "dia" : "dias"}. Use 0 para cancelar.`
     : "Nenhum programa começa durante a pausa. Ela termina sozinha. Use 0 para cancelar.";
-  if (e) $("#infoSistema").innerHTML = `<div><span class="suave">Firmware</span><span>${esc(e.versao)}</span></div><div><span class="suave">Endereço</span><span>${esc(e.sistema.ip)}</span></div>`;
+  if (e) $("#infoSistema").innerHTML = `<div><span class="suave">Firmware</span><span>${esc(e.versao)}</span></div>${e.compilado ? `<div><span class="suave">Compilado em</span><span>${esc(e.compilado)}</span></div>` : ""}<div><span class="suave">Endereço</span><span>${esc(e.sistema.ip)}</span></div>`;
   const leitura = !estadoApp.logado;
   $("#avisoLeitura").classList.toggle("oculto", !leitura);
   $$("input,select,button:not(summary)", raiz).forEach(el => { if (!el.closest("summary")) el.disabled = leitura; });
