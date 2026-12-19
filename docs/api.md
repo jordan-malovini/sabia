@@ -29,6 +29,7 @@ Se `/api/estado` não responder, a página entra em **modo demonstração** e si
 ```json
 {
   "versao": "0.4.0",
+  "compilado": "Dec 19 2026 18:39:44",
   "hora": "2026-11-07T14:32:10-03:00",
   "sistema": {
     "wifi": true, "ip": "192.168.0.50", "modoAp": false,
