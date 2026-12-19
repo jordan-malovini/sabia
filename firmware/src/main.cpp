@@ -68,7 +68,7 @@ class SaidasReles : public Saidas {
 // voltam desligadas (RF14) e a rega segue pela retomada, depois da espera.
 constexpr uint32_t WATCHDOG_S = 15;
 constexpr uint32_t MAGICO_CAIXA_PRETA = 0x5AB1A001;
-RTC_NOINIT_ATTR CaixaPreta caixaPreta;
+namespace sabia { RTC_NOINIT_ATTR CaixaPreta caixaPreta; }  // o extern de sistema.h está em sabia::
 
 static SaidasReles saidas;
 Ajustes sabia::ajustes;
