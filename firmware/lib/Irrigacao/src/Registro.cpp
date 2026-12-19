@@ -160,14 +160,15 @@ void RegistroDia::clima(uint16_t minutoDoDia, const HoraClima& hora, char* linha
   }
 }
 
-void RegistroDia::rega(uint16_t minutoDoDia, uint8_t setor, uint32_t segundos, char* linha) {
+void RegistroDia::rega(uint16_t minutoDoDia, uint8_t setor, uint32_t segundos, char* linha, bool interrompida) {
   if (linha != nullptr) linha[0] = 0;
   if (setor < 1 || setor > NUM_SETORES || segundos == 0) return;
   vezes_[setor - 1]++;
   segundos_[setor - 1] += segundos;
   char texto[TAMANHO_EVENTO];
-  if (segundos >= 60) snprintf(texto, sizeof(texto), "Setor %u regou %lu min", setor, static_cast<unsigned long>((segundos + 30) / 60));
-  else snprintf(texto, sizeof(texto), "Setor %u regou %lu s", setor, static_cast<unsigned long>(segundos));
+  const char* fim = interrompida ? " (antes da queda)" : "";
+  if (segundos >= 60) snprintf(texto, sizeof(texto), "Setor %u regou %lu min%s", setor, static_cast<unsigned long>((segundos + 30) / 60), fim);
+  else snprintf(texto, sizeof(texto), "Setor %u regou %lu s%s", setor, static_cast<unsigned long>(segundos), fim);
   guardarEvento(minutoDoDia, texto);
   if (linha != nullptr) {
     char inicio[10];

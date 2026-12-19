@@ -899,12 +899,19 @@ static void tarefaWeb(void*) {
   servidor.begin();
 
   for (;;) {
+    caixaPreta.etapaWeb = ETAPA_WEB_PAGINA;
     servidor.handleClient();
     if (apLigado) dnsPortal.processNextRequest();
+    caixaPreta.etapaWeb = ETAPA_WEB_REDE;
     redeTick();
+    caixaPreta.etapaWeb = ETAPA_WEB_HORA;
     ntpTick();
+    caixaPreta.etapaWeb = ETAPA_WEB_DRIVE;
     driveTick();
+    caixaPreta.etapaWeb = ETAPA_WEB_PREVISAO;
     previsaoTick();
+    caixaPreta.etapaWeb = ETAPA_NENHUMA;
+    caixaPreta.pilhaWeb = uxTaskGetStackHighWaterMark(nullptr);
     delay(2);
   }
 }

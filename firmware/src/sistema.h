@@ -24,6 +24,22 @@ extern Retomada retomada;
 extern Preferences memoria;
 extern Ajustes ajustes;  // a configuração em uso
 
+// Caixa-preta: fica na memória RTC, que sobrevive a um reinício por erro (não a falta de
+// energia). Guarda em que parte do programa cada tarefa estava e quanta memória havia,
+// para o reinício dizer onde travou.
+enum Etapa : uint8_t {
+  ETAPA_NENHUMA = 0, ETAPA_TRAVA, ETAPA_COMANDOS, ETAPA_RETOMADA, ETAPA_CONTROLADOR, ETAPA_SENSORES,
+  ETAPA_REGISTRO, ETAPA_TELA, ETAPA_PONTO,
+  ETAPA_WEB_PAGINA, ETAPA_WEB_REDE, ETAPA_WEB_HORA, ETAPA_WEB_DRIVE, ETAPA_WEB_PREVISAO,
+};
+struct CaixaPreta {
+  uint32_t magico;
+  uint8_t etapaLoop, etapaWeb;
+  uint32_t memoriaLivre, memoriaMinima;  // bytes
+  uint32_t pilhaLoop, pilhaWeb;          // menor folga da pilha, em bytes
+};
+extern CaixaPreta caixaPreta;
+
 void travar();
 void destravar();
 class Trava {
@@ -60,7 +76,7 @@ bool sensoresTemLuz();                   // VEML7700 respondendo
 void registroIniciar();
 void registroTick(const DadosTela& dados, uint32_t pulsosChuva);
 void registroLeitura(const Leitura& leitura);
-void registrarRega(uint8_t setor, uint32_t segundos);
+void registrarRega(uint8_t setor, uint32_t segundos, bool interrompida = false);  // interrompida: parte regada antes de uma queda de energia
 void registrarEvento(const char* texto);
 const RegistroDia& registroHoje();
 float registroChuvaHojeMm();

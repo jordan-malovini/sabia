@@ -5,6 +5,10 @@ namespace sabia {
 PontoSalvo capturarPonto(const Controlador& c, uint32_t minutoAbs) {
   PontoSalvo p;
   p.minutoAbs = minutoAbs;
+  if (c.estado() == Estado::Regando) {
+    uint32_t falta = c.restanteS();
+    p.regadoS = c.duracaoAtualS() > falta ? c.duracaoAtualS() - falta : 0;
+  }
   auto incluir = [&p](uint8_t setor, uint32_t duracaoS) {
     if (setor != 0 && duracaoS > 0 && p.n < MAX_ITENS_PONTO) p.itens[p.n++] = {setor, duracaoS};
   };
@@ -42,6 +46,7 @@ void Retomada::iniciar(const PontoSalvo& ponto, uint32_t minutoAgora, uint32_t a
   estado_ = EstadoRetomada::Inativa;
   pular_ = false;
   minutosFora_ = 0;
+  foraConhecido_ = false;
   if (!config_.ativa || ponto.versao != VERSAO_PONTO || ponto.n == 0 || ponto.n > MAX_ITENS_PONTO) {
     ponto_.n = 0;
     return;
@@ -53,6 +58,7 @@ void Retomada::iniciar(const PontoSalvo& ponto, uint32_t minutoAgora, uint32_t a
       return;
     }
     minutosFora_ = minutoAgora - ponto.minutoAbs;
+    foraConhecido_ = true;
     if (minutosFora_ > config_.limiteMin) {
       estado_ = EstadoRetomada::Descartada;
       return;
