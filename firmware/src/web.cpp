@@ -33,6 +33,7 @@
 #endif
 
 #include "pagina_gz.h"
+#include "pinos.h"  // SABIA_VERSAO
 #include "sistema.h"
 
 #if __has_include("secrets.h")
