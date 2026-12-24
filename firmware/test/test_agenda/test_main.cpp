@@ -376,6 +376,16 @@ void test_rega_nao_repete_se_a_placa_estava_ligada_no_horario() {
   TEST_ASSERT_FALSE(regando(c));
 }
 
+void test_prazo_zero_rega_mesmo_voltando_tarde() {
+  SaidasSimples s; Controlador c(s, configRapida()); Agenda a(c); programaPadrao(a);
+  Perdidos p = a.anotarPerdidos(abs24(5, 30), em(2026, 12, 22, 23, 0), 0, 10);
+  TEST_ASSERT_EQUAL(1, p.fazer);
+  TEST_ASSERT_EQUAL(0, p.tarde);
+  TEST_ASSERT_TRUE(a.tick(em(2026, 12, 22, 23, 10)));
+  c.tick(relogioMs += 100);
+  TEST_ASSERT_TRUE(regando(c));
+}
+
 void test_energia_que_volta_tarde_nao_rega() {
   SaidasSimples s; Controlador c(s, configRapida()); Agenda a(c); programaPadrao(a);
   Perdidos p = a.anotarPerdidos(abs24(5, 30), em(2026, 12, 22, 9, 1), 180, 0);
@@ -458,6 +468,7 @@ int main(int, char**) {
   RUN_TEST(test_rega_perdida_na_queda_comeca_depois_da_espera);
   RUN_TEST(test_rega_nao_repete_se_a_placa_estava_ligada_no_horario);
   RUN_TEST(test_energia_que_volta_tarde_nao_rega);
+  RUN_TEST(test_prazo_zero_rega_mesmo_voltando_tarde);
   RUN_TEST(test_inicio_perdido_antes_da_meia_noite);
   RUN_TEST(test_outra_queda_durante_a_espera_nao_perde_a_rega);
   RUN_TEST(test_rega_perdida_espera_a_retomada);

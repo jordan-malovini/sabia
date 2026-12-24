@@ -81,7 +81,7 @@ Se `/api/estado` não responder, a página entra em **modo demonstração** e si
 - `setores` tem sempre 8 itens. `saldoPct` é a água no solo em relação a `estacao.capacidadeSoloMm`. Sem `proxima`, a página calcula a próxima rega de cada setor pela agenda.
 - `sistema.cartaoSd.naFlash` é `true` quando não há cartão e o registro vai para a memória interna do ESP. `ok` fica `false` se uma gravação falhar. `usoPct` só é medido na memória interna; com cartão vem `null`.
 - `sistema.drive.ultimoEnvio` é o último dia confirmado pelo Drive; `erro` traz o motivo da última falha.
-- `sistema.alertas`: e-mail de alerta. `sinalMin` é há quantos minutos o script confirmou o último sinal de vida (`null` se nenhum desde que ligou ou salvou).
+- `sistema.alertas`: alertas (e-mail e Telegram). `sinalMin` é há quantos minutos o script confirmou o último sinal de vida (`null` se nenhum desde que ligou ou salvou).
 - `avisoPluviometro`: houve uma pausa por chuva e o pluviômetro não marcou nada nas últimas 24 h. Some quando ele marcar, com `dispensarAviso` ou ao cancelar a pausa.
 - `adiandoPorChuva`: choveu mais que `chuvaAdiarMm` em 24 h e os inícios automáticos estão sendo pulados. `balancoAtivo`: o balanço hídrico está ajustando os tempos (ver `docs/decisoes/2026-11-13-balanco-hidrico-so-economiza.md`).
 - `clima.et0HojeMm` é a evaporação do dia. `et0Fonte` diz de onde veio: `"internet"` (previsão do dia inteiro, Open-Meteo), `"sensor"` (estimativa com a máxima e a mínima até agora) ou `null`. `saldoPct` fica `null` até o balanço fechar um dia com temperatura e latitude. `adiadoAte` ainda não é enviado.
@@ -105,7 +105,7 @@ Se `/api/estado` não responder, a página entra em **modo demonstração** e si
 | `recuperar` | | Com uma rega atrasada esperando (ver `recuperacao`): começa agora. |
 | `cancelarRecuperacao` | | Desiste da rega atrasada. |
 | `enviarDrive` | | Envia ao Drive o registro de hoje até o momento, sem marcar o dia como enviado. O resultado aparece nos eventos. Precisa do envio ligado e do Wi-Fi da casa. |
-| `testarAlerta` | | Manda um e-mail de teste. Precisa do e-mail de alerta ligado e do Wi-Fi da casa; o resultado aparece em `sistema.alertas`. |
+| `testarAlerta` | | Manda um aviso de teste (e-mail e, se ligado no script, Telegram). Precisa dos alertas ligados e do Wi-Fi da casa; o resultado aparece em `sistema.alertas`. |
 | `dispensarAviso` | | Fecha o aviso do pluviômetro. |
 | `soloCheio` | — | Põe o saldo de todos os setores na capacidade do solo e o balanço volta a valer (instalação, ou chuva que o pluviômetro não mediu). |
 | `reiniciar` | | Reinicia o ESP. A rega em andamento volta depois da espera, se a retomada estiver ligada (RF13). |
@@ -167,11 +167,11 @@ Regras:
 - `previsao.vento`: nas regas da agenda, um setor de aspersão (`tipo: "aspersao"`) que chega na vez com vento acima de `limiteMs` vai para o fim da fila; se só sobram eles, tudo fica desligado esperando, até `esperaMaxMin`. Depois disso, se a previsão é de vento mais fraco, espera até a hora prevista (no máximo `esperaExtraMaxMin`) e rega; senão, rega já. Para voltar a regar antes, o vento tem de cair 1 m/s abaixo do limite. O vento só é conferido na partida do setor. Ver `lib/Irrigacao/src/Vento.h`.
 - `previsao.chuva`: o início automático da agenda é pulado se a soma da chuva prevista nas próximas `horas`, contando só as horas com chance ≥ `probPct`, chega a `mm`.
 - `estacao.et0`: `"internet"` (padrão) usa no balanço a ET0 do Open-Meteo, consultada a cada hora com `latitude` e `longitude` preenchidas; no dia sem resposta, vale o sensor. `"sensor"` usa só o sensor (Hargreaves).
-- `registro.alertas`: e-mail quando uma rega não acontece (energia voltou tarde, rega não retomada, setor fora da janela), quando a pausa esquecida é parada, no reinício por erro, na bateria do relógio fraca e se um firmware novo voltar para o anterior; e sinal de vida a cada 30 min. Usa `driveUrl`, mesmo com `drive` desligado. Ver `docs/drive.md`.
+- `registro.alertas`: e-mail quando uma rega não acontece (energia voltou tarde, rega não retomada, setor fora da janela), quando a pausa esquecida é parada, no reinício por erro, na bateria do relógio fraca e se um firmware novo voltar para o anterior; e sinal de vida a cada 5 min (`vivo=1&cada=5`). Usa `driveUrl`, mesmo com `drive` desligado. Ver `docs/drive.md`.
 - A previsão vem do Open-Meteo, a cada 15 min, com o Wi-Fi da casa e `estacao.latitude` e `estacao.longitude` preenchidas. Sem previsão recente (1 h), nada é segurado nem pulado.
 - `anemometro`: conchas com reed no GPIO 13. Ligado, substitui o vento da previsão. Vento médio de 2 min; rajada é a maior média de 3 s em 10 min.
 - `estacao.climaIntervaloMin`: 10, 20, 30 ou 60. De quanto em quanto tempo a média do clima (temperatura, umidade, pressão e luz) vai para o registro (linha `T`). Com menos de 60, o `historico?periodo=hoje` traz um ponto por intervalo, com rótulos `HH:MM`; com 60, um por hora (`0h` a `23h`). Ausente vale 10.
-- `retomada`: ver `docs/decisoes/2026-11-13-retomada-apos-queda-de-energia.md`.
+- `retomada`: ver `docs/decisoes/2026-11-13-retomada-apos-queda-de-energia.md`. `limiteMin` (0 ou 10 a 4320) e `recuperarMin` (0 ou 10 a 1440) vão em minutos, e a página mostra em horas. **0 é sem limite**: retoma, ou faz a rega perdida do último dia, quando a energia voltar. A rega perdida ainda respeita a janela de cada setor, a chuva e a água no solo.
 - **Senhas nunca saem do ESP.** No `GET`, `rede.wifiSenha` e `rede.apSenha` voltam vazias. No `PUT`, uma senha vazia significa "manter a atual".
 - O endereço do Apps Script é uma chave (quem o tem escreve na planilha e manda e-mail). Sem sessão, o `GET` traz `registro.driveUrl` vazio e `registro.driveUrlOculto: true`; um `PUT` com essa marca mantém o endereço gravado.
 - Para trocar a senha da página, o `PUT` traz `seguranca.novaSenha`. Esse campo não é guardado como texto e não volta no `GET`.

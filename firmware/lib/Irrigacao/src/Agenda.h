@@ -108,7 +108,7 @@ class Agenda {
   // certa e antes do primeiro tick(). `vistoMin` é o último minuto em que a
   // placa estava ligada (0 = não se sabe). `devendo` e `devendoDesdeMin` são o
   // que já esperava quando a placa desligou de novo. O que couber em
-  // `limiteMin` começa `esperaMin` depois, quando nada estiver regando.
+  // `limiteMin` (0 = tudo) começa `esperaMin` depois, quando nada estiver regando.
   Perdidos anotarPerdidos(uint32_t vistoMin, const Momento& agora, uint32_t limiteMin, uint32_t esperaMin,
                           uint8_t devendo = 0, uint32_t devendoDesdeMin = 0);
   uint8_t devendo() const { return devendo_; }                    // máscara dos programas esperando

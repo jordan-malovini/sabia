@@ -113,7 +113,7 @@ Perdidos Agenda::anotarPerdidos(uint32_t vistoMin, const Momento& agora, uint32_
   auto anotar = [&](uint8_t i, uint32_t inicio) {
     if (!programas_[i].ativo || duracaoTotalS(i) == 0) return;
     if (inicio / 1440UL < suspensoAteDia_) return;  // estava em pausa por chuva
-    bool noPrazo = m - inicio <= limiteMin;
+    bool noPrazo = limiteMin == 0 || m - inicio <= limiteMin;
     (noPrazo ? r.fazer : r.tarde) |= static_cast<uint8_t>(1 << i);
     uint32_t& desde = noPrazo ? desdeFazer : desdeTarde;
     if (desde == 0 || inicio < desde) desde = inicio;

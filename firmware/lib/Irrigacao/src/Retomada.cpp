@@ -60,7 +60,7 @@ void Retomada::iniciar(const PontoSalvo& ponto, uint32_t minutoAgora, uint32_t a
     foraConhecido_ = true;
   }
   // Pausada quando a energia caiu: quem pausou queria tudo parado, então não volta a regar sozinha.
-  if (ponto.pausada || (foraConhecido_ && minutosFora_ > config_.limiteMin)) {
+  if (ponto.pausada || (config_.limiteMin != 0 && foraConhecido_ && minutosFora_ > config_.limiteMin)) {
     estado_ = EstadoRetomada::Descartada;
     return;
   }

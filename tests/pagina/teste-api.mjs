@@ -15,7 +15,7 @@ const fake = {
   comandos: [],
   config: {
     balancoHidrico: true, adiarPorChuva: true, chuvaAdiarMm: 5,
-    retomada: { ativa: true, esperaMin: 10, limiteMin: 120 },
+    retomada: { ativa: true, esperaMin: 10, limiteMin: 120, recuperar: true, recuperarMin: 180 },
     bomba: { usar: true, atrasoLigarS: 2, atrasoFecharS: 1, sobreposicaoS: 2, pausaEntreSetoresS: 3 },
     setores: Array.from({ length: 8 }, (_, i) => ({ nome: `Setor ${i + 1}`, ativo: true, tipo: "gotejo", duracaoMin: 25, kc: 1, taxaMmH: 2.5,
       eficienciaPct: 90, deficitMinMm: 3, tempoMaxMin: 60, janela: ["00:00", "23:59"], fator: 1 })),
@@ -179,6 +179,11 @@ await espera(200); await clicar('#btnSalvar'); await espera(800);
 ok(fake.config.programas[0].ajustePct === 80 && !("novaSenha" in fake.config.seguranca), "salvar envia a configuração inteira ao controlador");
 ok(fake.config.registro.driveUrl.endsWith("/abc/exec") && !("driveUrlOculto" in fake.config.registro), "salvar não apaga o endereço do Drive");
 ok(await ev(`document.querySelector('[data-cfg="bomba.pausaMaxMin"]') !== null`), "ajustes têm o tempo limite da pausa");
+ok(await ev(`document.querySelector('[data-cfg="retomada.limiteMin"]').value === "2" && document.querySelector('[data-cfg="retomada.recuperarMin"]').value === "3"`), "prazos da queda de energia aparecem em horas");
+await ev(`const c = document.querySelector('[data-cfg="retomada.limiteMin"]'); c.value = "0"; c.dispatchEvent(new Event("input", { bubbles: true }));
+  const d = document.querySelector('[data-cfg="retomada.recuperarMin"]'); d.value = "1.5"; d.dispatchEvent(new Event("input", { bubbles: true }));`);
+await clicar('#btnSalvar'); await espera(600);
+ok(fake.config.retomada.limiteMin === 0 && fake.config.retomada.recuperarMin === 90, "salvar guarda os prazos em minutos (0 = sem limite)");
 
 await clicar('#chipSessao'); await espera(600);
 ok(!fake.logado && (await texto("#chipSessao")).includes("Entrar"), "sair encerra a sessão");

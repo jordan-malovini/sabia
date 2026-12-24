@@ -6,7 +6,7 @@
 // o arquivo não é apagado do cartão e o envio é tentado de novo.
 //
 // Pelo mesmo script vão o e-mail de alerta (uma rega que não aconteceu) e um
-// sinal de vida a cada 30 min: se o sinal parar, o script avisa que o
+// sinal de vida a cada 5 min: se o sinal parar, o script avisa que o
 // controlador sumiu.
 //
 // Roda na tarefa da nuvem: a conversa com a internet leva segundos e não pode
@@ -28,7 +28,9 @@ constexpr uint32_t DIAS_PARA_TRAS = 60;
 constexpr size_t TAMANHO_MAX_ARQUIVO = 60000;
 constexpr uint16_t ESPERA_DRIVE_MS = 45000;  // o Apps Script pode demorar
 constexpr uint16_t ESPERA_ALERTA_MS = 15000;
-constexpr uint32_t INTERVALO_SINAL_MS = 30UL * 60UL * 1000UL;
+// Sinal de vida para o script avisar da falta de energia: ele espera dois sinais perdidos.
+constexpr uint32_t INTERVALO_SINAL_MIN = 5;
+constexpr uint32_t INTERVALO_SINAL_MS = INTERVALO_SINAL_MIN * 60UL * 1000UL;
 constexpr uint32_t ESPERA_FALHA_ALERTA_MS = 5UL * 60UL * 1000UL;
 // Espera os avisos pararem de chegar, para vários setores virarem um e-mail só.
 constexpr uint32_t ESPERA_JUNTAR_MS = 60UL * 1000UL;
@@ -249,7 +251,7 @@ void driveTick() {
 }
 
 // ---------------------------------------------------------------------------
-// E-mail de alerta
+// Alertas (e-mail e, pelo script, Telegram)
 // ---------------------------------------------------------------------------
 void driveAlerta(const char* texto) {
   if (!ajustes.alertas) return;
@@ -268,9 +270,9 @@ void alertasAtualizarJa() {
 }
 
 const char* alertasTestar() {
-  if (!ajustes.alertas) return "Ligue o e-mail de alerta e salve antes";
+  if (!ajustes.alertas) return "Ligue os alertas e salve antes";
   if (WiFi.status() != WL_CONNECTED) return "Sem Wi-Fi da casa";
-  driveAlerta("Teste do e-mail de alerta");
+  driveAlerta("Teste dos alertas");
   ultimoAlertaMs = millis() - ESPERA_JUNTAR_MS;  // o teste sai na hora
   alertaFalhou = false;
   return nullptr;
@@ -311,7 +313,9 @@ void alertasTick() {
     pedido = pedidoDeSinal;
   }
   // O Google recusa um POST sem corpo, por isso o sinal também leva texto.
-  const char* parametro = desligar ? "vivo=0" : "vivo=1";
+  char vivo[24];
+  snprintf(vivo, sizeof(vivo), "vivo=1&cada=%lu", static_cast<unsigned long>(INTERVALO_SINAL_MIN));
+  const char* parametro = desligar ? "vivo=0" : vivo;
   bool sinal = enviando.tamanho() == 0;
   if (sinal) {
     texto = "vivo";
@@ -334,7 +338,7 @@ void alertasTick() {
     ultimoSinalMs = millis();
   } else {
     for (uint8_t i = 0; i < enviando.tamanho(); i++) fila.remover(enviando.item(i));
-    registrarEvento("Alerta enviado por e-mail");
+    registrarEvento("Alerta enviado");
   }
 }
 
