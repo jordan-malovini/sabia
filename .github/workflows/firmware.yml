@@ -56,6 +56,13 @@ jobs:
         run: pip install platformio
       - name: Compilar
         run: pio run -e ${{ matrix.env }}
+      # A volta automática depende de a nossa verifyRollbackLater (src/firmware.cpp)
+      # substituir a função "fraca" do Arduino: T = a nossa, W = a dele.
+      - name: Conferir a volta automática do firmware
+        run: |
+          nm=$(find ~/.platformio/packages -name 'xtensa-esp32s3-elf-nm' | head -1)
+          "$nm" .pio/build/${{ matrix.env }}/firmware.elf | grep -E ' [TW] verifyRollbackLater$'
+          "$nm" .pio/build/${{ matrix.env }}/firmware.elf | grep -qE ' T verifyRollbackLater$'
       - name: Conferir a imagem do Wokwi
         if: matrix.env == 'esp32s3'
         run: |
