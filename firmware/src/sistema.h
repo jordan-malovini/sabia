@@ -97,13 +97,22 @@ void balancoChuvaNaHora(uint32_t horaAbsoluta, float mm);  // chuva antiga, ao r
 void balancoRega(uint8_t setor, uint32_t segundos);
 float balancoFecharDia(const RegistroDia& dia);    // devolve a ET0 do dia (NAN sem dados)
 void balancoDiasPerdidos();
-float balancoEt0Hoje();                            // estimativa com a máxima e a mínima até agora
+float balancoEt0Hoje();                            // a da internet, ou a estimativa com a máxima e a mínima até agora
+const char* balancoEt0Fonte();                     // "internet", "sensor" ou nullptr sem dado
+void balancoEt0Internet(const Et0Internet& novas);  // o que chegou do Open-Meteo
 bool balancoConfiavel();
 uint8_t balancoSaldoPct(uint8_t setor);
 float balancoChuva24hMm();
 bool balancoAdiando();                             // choveu o bastante para adiar as regas automáticas
 
-// Envio ao Google Drive (drive.cpp). driveTick roda na tarefa web.
+// Envio ao Google Drive e e-mail de alerta (drive.cpp). driveTick e alertasTick
+// rodam na tarefa web; driveAlerta é chamada com a trava fechada.
+void driveAlerta(const char* texto);      // põe na fila do e-mail, com a data e a hora
+void alertasTick();
+void alertasAtualizarJa();                // depois de mudar os ajustes
+const char* alertasTestar();              // nullptr se o pedido foi aceito
+int alertasUltimoSinalMin();              // -1 se nenhum sinal chegou ao script
+const char* alertasErro();                // "" se o último envio deu certo
 void driveTick();
 const char* drivePedirEnvio();  // "Enviar agora": nullptr se o pedido foi aceito
 uint32_t driveUltimoDiaEnviado();
@@ -125,6 +134,10 @@ const char* previsaoErro();                    // "" se a última consulta deu c
 void anemometroTick(uint32_t agoraMs);
 float anemometroMediaMs();                     // média dos últimos 2 min; NAN desligado
 float anemometroRajadaMs();                    // maior média de 3 s nos últimos 10 min; NAN desligado
+
+// Aviso do pluviômetro (main.cpp): pausa por chuva sem nada marcado.
+bool avisoPluviometroAtivo();
+void avisoPluviometroDispensar();
 
 // Espera pelo vento na aspersão (main.cpp).
 FaseVento ventoFase();

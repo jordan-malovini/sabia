@@ -17,6 +17,7 @@ static Chuva24h chuva24h;
 static uint32_t horaAbsoluta = 0;
 static uint16_t minutoDoDia = 0;
 static bool temHora = false;
+static Et0Internet et0Net;  // gravada na memória ("et0net")
 
 // Decide, nas regas automáticas, se e por quanto tempo cada setor rega:
 // primeiro a janela de horário (RF13), depois o balanço hídrico.
@@ -47,6 +48,7 @@ class DecisorClima : public Decisor {
       if (!dentroDaJanela(comeca, ajustes.janelaInicio[setor - 1], ajustes.janelaFim[setor - 1])) {
         snprintf(texto, sizeof(texto), "Setor %u fora da janela de horario: nao regou", setor);
         registrarEvento(texto);
+        driveAlerta(texto);
         return 0;
       }
     }
@@ -78,6 +80,7 @@ void balancoIniciar() {
     memoria.getBytes("saldo", &salvo, sizeof(salvo));
     balanco.recuperar(salvo);
   }
+  if (memoria.getBytesLength("et0net") == sizeof(et0Net)) memoria.getBytes("et0net", &et0Net, sizeof(et0Net));
   agenda.definirDecisor(&decisor);
 }
 
@@ -96,7 +99,18 @@ void balancoRega(uint8_t setor, uint32_t segundos) {
   gravarSaldo();
 }
 
+void balancoEt0Internet(const Et0Internet& novas) {
+  Et0Internet antes = et0Net;
+  for (uint8_t i = 0; i < Et0Internet::DIAS; i++) et0Net.guardar(novas.dia[i], novas.mm[i]);
+  if (memcmp(&antes, &et0Net, sizeof(et0Net)) != 0) memoria.putBytes("et0net", &et0Net, sizeof(et0Net));
+}
+
+// A ET0 do dia: da internet, se escolhida e disponível; senão, pela temperatura do sensor.
 static float et0Do(const RegistroDia& dia) {
+  if (ajustes.et0Internet) {
+    float daInternet = et0Net.obter(dia.dia());
+    if (!isnan(daInternet)) return daInternet;
+  }
   float ra = radiacaoExtraterrestreMm(ajustes.latitude, diaDoAno(dia.dia()));
   return et0Hargreaves(dia.tempMaxC(), dia.tempMinC(), ra);
 }
@@ -121,6 +135,10 @@ void balancoDiasPerdidos() {
 }
 
 float balancoEt0Hoje() { return et0Do(registroHoje()); }
+const char* balancoEt0Fonte() {
+  if (ajustes.et0Internet && !isnan(et0Net.obter(registroHoje().dia()))) return "internet";
+  return isnan(balancoEt0Hoje()) ? nullptr : "sensor";
+}
 bool balancoConfiavel() { return balanco.confiavel(); }
 uint8_t balancoSaldoPct(uint8_t setor) { return balanco.saldoPct(setor); }
 float balancoChuva24hMm() { return chuva24h.total(horaAbsoluta); }

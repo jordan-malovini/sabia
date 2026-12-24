@@ -411,6 +411,7 @@ static void verificarPerdidos(const DadosTela& d) {
   if (p.tarde != 0) {
     snprintf(texto, sizeof(texto), "Rega das %02u:%02u nao feita: energia voltou tarde", p.horaTarde / 60, p.horaTarde % 60);
     registrarEvento(texto);
+    driveAlerta(texto);
   }
   if (p.fazer != 0) {
     snprintf(texto, sizeof(texto), "Rega das %02u:%02u perdida na queda: comeca em %lu min", p.horaFazer / 60, p.horaFazer % 60,
@@ -440,6 +441,17 @@ static void rodarAgenda(const DadosTela& d) {
   if (m > vistoMin || vistoMin > m + 60) {
     vistoMin = m;
     memoria.putULong("visto", m);
+  }
+}
+
+// Pausa por chuva sem o pluviômetro ter contado nada: aviso na página.
+static AvisoPluviometro avisoPluv;
+bool sabia::avisoPluviometroAtivo() { return avisoPluv.ativo(); }
+void sabia::avisoPluviometroDispensar() { avisoPluv.dispensar(); }
+
+static void conferirPluviometro() {
+  if (avisoPluv.tick(agenda.suspensoAteDia(), balancoChuva24hMm())) {
+    registrarEvento("Pausa por chuva, mas o pluviometro nao marcou nada");
   }
 }
 
@@ -749,6 +761,7 @@ void setup() {
     } else if (retomada.estado() == EstadoRetomada::Descartada) {
       snprintf(texto, sizeof(texto), "Energia voltou%s: rega nao retomada", fora);
       registrarEvento(texto);
+      driveAlerta(texto);
     }
   }
   webIniciar();
@@ -829,6 +842,7 @@ void loop() {
   if (dados.temHora) rodarAgenda(dados);  // sem relógio, a agenda não roda
   if (interfaceAtualizar(controlador, agenda, retomada, dados, agora)) salvarAgenda();
   caixaPreta.etapaLoop = ETAPA_PONTO;
+  conferirPluviometro();
   salvarPontoSePreciso();
   destravar();
   caixaPreta.etapaLoop = ETAPA_NENHUMA;

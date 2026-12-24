@@ -356,6 +356,51 @@ void test_rega_atrasada_no_estado() {
   TEST_ASSERT_EQUAL(10, doc["recuperacao"]["faltaMin"].as<int>());
 }
 
+void test_evaporacao_e_alertas_nos_ajustes() {
+  JsonDocument doc;
+  configCompleta(doc);
+  Ajustes a;
+  lerAjustes(doc.as<JsonVariantConst>(), a);
+  TEST_ASSERT_TRUE(a.et0Internet);
+  TEST_ASSERT_FALSE(a.alertas);
+  doc["estacao"]["et0"] = "sensor";
+  TEST_ASSERT_NULL(validarConfig(doc.as<JsonVariantConst>()));
+  lerAjustes(doc.as<JsonVariantConst>(), a);
+  TEST_ASSERT_FALSE(a.et0Internet);
+  doc["estacao"]["et0"] = "satelite";
+  TEST_ASSERT_NOT_NULL(validarConfig(doc.as<JsonVariantConst>()));
+  doc["estacao"].remove("et0");  // página ou cópia antiga: vale o padrão
+  TEST_ASSERT_NULL(validarConfig(doc.as<JsonVariantConst>()));
+  doc["registro"]["alertas"] = true;  // sem o endereço do script, não
+  TEST_ASSERT_NOT_NULL(validarConfig(doc.as<JsonVariantConst>()));
+  lerAjustes(doc.as<JsonVariantConst>(), a);
+  TEST_ASSERT_FALSE(a.alertas);
+  doc["registro"]["driveUrl"] = "https://script.google.com/macros/s/x/exec";
+  TEST_ASSERT_NULL(validarConfig(doc.as<JsonVariantConst>()));
+  lerAjustes(doc.as<JsonVariantConst>(), a);
+  TEST_ASSERT_TRUE(a.alertas);
+  TEST_ASSERT_FALSE(a.drive);  // os alertas não dependem do envio diário
+}
+
+void test_evaporacao_do_open_meteo() {
+  JsonDocument doc;
+  deserializeJson(doc,
+                  "{\"timezone\":\"America/Sao_Paulo\",\"daily_units\":{\"time\":\"iso8601\",\"et0_fao_evapotranspiration\":\"mm\"},"
+                  "\"daily\":{\"time\":[\"2026-12-23\",\"2026-12-24\"],\"et0_fao_evapotranspiration\":[5.12,4.87]}}");
+  Et0Internet e;
+  TEST_ASSERT_EQUAL(2, lerEt0OpenMeteo(doc.as<JsonVariantConst>(), e));
+  uint32_t dia = 0;
+  TEST_ASSERT_TRUE(diasDeData("2026-12-24", dia));
+  TEST_ASSERT_EQUAL_FLOAT(4.87f, e.obter(dia));
+  TEST_ASSERT_EQUAL_FLOAT(5.12f, e.obter(dia - 1));
+  // resposta sem valor, com erro ou de outro formato: nada entra
+  deserializeJson(doc, "{\"daily\":{\"time\":[\"2026-12-25\"],\"et0_fao_evapotranspiration\":[null]}}");
+  Et0Internet vazio;
+  TEST_ASSERT_EQUAL(0, lerEt0OpenMeteo(doc.as<JsonVariantConst>(), vazio));
+  deserializeJson(doc, "{\"error\":true,\"reason\":\"x\"}");
+  TEST_ASSERT_EQUAL(0, lerEt0OpenMeteo(doc.as<JsonVariantConst>(), vazio));
+}
+
 void test_estado_da_rega() {
   SaidasMudas saidas;
   Controlador c(saidas);
@@ -558,6 +603,8 @@ int main() {
   RUN_TEST(test_mesclar_completa_config_antiga);
   RUN_TEST(test_estado_da_rega);
   RUN_TEST(test_rega_atrasada_no_estado);
+  RUN_TEST(test_evaporacao_e_alertas_nos_ajustes);
+  RUN_TEST(test_evaporacao_do_open_meteo);
   RUN_TEST(test_fila_inclui_o_setor_que_esta_entrando);
   RUN_TEST(test_historico_de_hoje);
   RUN_TEST(test_historico_de_hoje_em_10_min);

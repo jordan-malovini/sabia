@@ -23,9 +23,10 @@ O projeto substitui um controlador antigo que só trabalhava em ciclo e exigia i
 - 8 setores com agenda própria, ou em ciclo, sempre um setor por vez, com fila.
 - Comando da bomba sincronizado com as válvulas.
 - Estação meteorológica: pluviômetro basculante impresso em 3D, temperatura, umidade, pressão e luz.
-- Balanço hídrico por setor (ET0 por Hargreaves).
+- Balanço hídrico por setor, com a evaporação (ET0) da internet (Open-Meteo) ou calculada pelo sensor (Hargreaves).
 - Página web local com painel, histórico em gráficos e download em CSV.
 - Registro em flash e cartão SD, com envio opcional ao Google Drive.
+- E-mail de alerta quando uma rega não acontece ou o controlador fica sem dar sinal.
 - Funciona sem rede: a agenda continua, e o ESP cria o próprio Wi-Fi como acesso alternativo.
 
 ## Princípios de projeto

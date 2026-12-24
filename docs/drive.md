@@ -36,6 +36,27 @@ Na página do SABIÁ, em **Ajustes → Registro**:
 
 O toque em "Tudo certo", no topo da página, mostra até que dia o registro já foi enviado, ou o motivo da última falha.
 
+## E-mail de alerta
+
+Pelo mesmo script, o SABIÁ manda um e-mail quando:
+
+- uma rega da agenda não acontece: a energia voltou tarde demais, a rega interrompida não foi retomada ou o setor caiu fora da janela de horário;
+- o controlador fica **3 horas sem dar sinal** (falta de energia, internet fora ou defeito), e de novo quando ele volta.
+
+Pulos de propósito (solo com água, chuva, previsão de chuva, pausa) não geram e-mail.
+
+### Ligar (uma vez)
+
+A ordem importa: se a nova versão for publicada antes de autorizar o envio de e-mail, o script para de receber os registros.
+
+1. No [script.google.com](https://script.google.com), abra o projeto `SABIA`, apague o código e cole o `tools/drive/Codigo.gs` novo. Salve.
+2. No alto do editor, escolha a função `instalarAlertas` e clique em **Executar**. Autorize o que o Google pedir. Deve chegar o e-mail "SABIA: alertas instalados" (olhe também no spam).
+3. Clique em **Implantar → Gerenciar implantações**, no lápis, em "Versão" escolha **Nova versão** e clique em **Implantar**. O endereço continua o mesmo.
+4. Na página do SABIÁ, em **Ajustes → Registro**, ligue "E-mail de alerta" e salve.
+5. Toque em **Mandar e-mail de teste**.
+
+Para mandar para outro e-mail, preencha `EMAIL_DESTINO` no começo do script (e publique uma nova versão). São no máximo 12 alertas por dia.
+
 ## Painel no computador
 
 Para ver as planilhas em gráficos, use [`tools/painel`](../tools/painel/README.md).

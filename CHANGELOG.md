@@ -5,6 +5,14 @@ Formato: uma seção por versão, da mais nova para a mais antiga.
 ## [0.1] - em desenvolvimento
 
 ### Adicionado (24/12/2026)
+- Evaporação (ET0) do balanço hídrico pela internet (Open-Meteo, padrão) ou pelo sensor, escolhida em "Ajuste pelo
+  clima". Sem internet no dia, vale o sensor.
+- Calculadora da taxa de aplicação em cada setor, pela vazão do aspersor ou gotejador e o espaçamento.
+- E-mail de alerta pelo script do Drive: rega que não aconteceu e controlador sem sinal por 3 h. Precisa atualizar o
+  script (`docs/drive.md`).
+- Aviso na página quando há pausa por chuva e o pluviômetro não marcou nada em 24 h.
+- Corrigido: a espera de 3 min depois de ligar, antes de consultar a previsão, não estava valendo (os ajustes
+  aplicados no boot pediam a consulta na hora).
 - Rega perdida na queda de energia: se o horário passar com a placa desligada, o programa começa quando a energia
   voltar (até 3 h depois, ajustável), depois da mesma espera da retomada. Dá para começar na hora ou cancelar.
 

@@ -76,6 +76,10 @@ struct Ajustes {
   bool drive = false;
   char driveUrl[TAMANHO_URL] = "";
   float envioHoras = 24.0f;
+  bool alertas = false;         // e-mail de alerta, pelo mesmo Apps Script
+
+  // Evaporação (ET0) do balanço: da internet (Open-Meteo) ou só do sensor
+  bool et0Internet = true;
 
   Ajustes();
 };
@@ -92,6 +96,10 @@ void dataDeDias(uint32_t dias, char saida[11]);
 // do erro; em caso de erro, `p` não é alterado.
 void programaParaJson(const Programa& p, JsonObject saida);
 const char* programaDeJson(JsonVariantConst entrada, Programa& p);
+
+// Resposta do Open-Meteo com daily=et0_fao_evapotranspiration. Guarda em `saida`
+// os dias que vierem com valor e devolve quantos foram.
+uint8_t lerEt0OpenMeteo(JsonVariantConst resposta, Et0Internet& saida);
 
 // Fuso da página ("America/Sao_Paulo") em minutos em relação ao UTC.
 // O Brasil não tem horário de verão desde 2019. Fuso desconhecido: -180.

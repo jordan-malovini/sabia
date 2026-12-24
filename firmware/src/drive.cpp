@@ -5,6 +5,10 @@
 // marcado como enviado depois de o script confirmar; enquanto não confirma,
 // o arquivo não é apagado do cartão e o envio é tentado de novo.
 //
+// Pelo mesmo script vão o e-mail de alerta (uma rega que não aconteceu) e um
+// sinal de vida a cada 30 min: se o sinal parar, o script avisa que o
+// controlador sumiu.
+//
 // Roda na tarefa do servidor web: a conversa com a internet leva segundos e
 // não pode atrasar as válvulas. A trava só fecha para ler o arquivo e para
 // marcar o envio.
@@ -14,6 +18,7 @@
 #include <WiFi.h>
 #include <WiFiClientSecure.h>
 
+#include "Alertas.h"
 #include "sistema.h"
 
 namespace sabia {
@@ -22,6 +27,13 @@ constexpr uint32_t INTERVALO_VERIFICACAO_MS = 60000;
 constexpr uint32_t DIAS_PARA_TRAS = 60;
 constexpr size_t TAMANHO_MAX_ARQUIVO = 60000;
 constexpr uint16_t ESPERA_DRIVE_MS = 45000;  // o Apps Script pode demorar
+constexpr uint16_t ESPERA_ALERTA_MS = 15000;
+constexpr uint32_t INTERVALO_SINAL_MS = 30UL * 60UL * 1000UL;
+constexpr uint32_t ESPERA_FALHA_ALERTA_MS = 5UL * 60UL * 1000UL;
+// Espera os avisos pararem de chegar, para vários setores virarem um e-mail só.
+constexpr uint32_t ESPERA_JUNTAR_MS = 60UL * 1000UL;
+// Como na previsão: logo depois de ligar o Wi-Fi conecta antes de haver internet.
+constexpr uint32_t ESPERA_APOS_LIGAR_MS = 3UL * 60UL * 1000UL;
 
 static uint32_t ultimaVerificacaoMs = 0, ultimaRodadaMs = 0;
 static bool houveRodada = false, rodadaEmCurso = false;
@@ -31,6 +43,12 @@ static volatile bool pedidoAgora = false;
 // Lidos pelo loop (LED) enquanto a tarefa web envia.
 static volatile uint32_t inicioEnvioMs = 0;
 static volatile bool houveEnvio = false, envioFalhou = false;
+// Alertas. A fila e os tempos são mexidos com a trava fechada.
+static FilaAlertas fila;
+static uint32_t ultimoSinalMs = 0, falhaAlertaMs = 0, ultimoAlertaMs = 0;
+static bool houveSinal = false, alertaFalhou = false;
+static bool vigiado = false;  // o script está esperando o nosso sinal
+static char erroAlerta[64] = "";
 
 uint32_t driveUltimoDiaEnviado() { return memoria.getULong("driveDia", 0); }
 const char* driveUltimoErro() { return ultimoErro; }
@@ -59,10 +77,20 @@ static bool proximoArquivo(uint32_t& dia, String& conteudo, String& url) {
   return false;
 }
 
-static bool transmitir(uint32_t dia, const String& conteudo, const String& url) {
-  char data[11];
-  dataDeDias(dia, data);
-  String destino = url + (url.indexOf('?') < 0 ? "?dia=" : "&dia=") + data;
+static String comParametro(const String& url, const char* parametro) {
+  return url + (url.indexOf('?') < 0 ? "?" : "&") + parametro;
+}
+
+// Tempos curtos para os alertas. O envio do dia fica com os da biblioteca.
+static void limitar(WiFiClientSecure& cliente, HTTPClient& http, uint16_t esperaMs) {
+  http.setTimeout(esperaMs);
+  if (esperaMs >= ESPERA_DRIVE_MS) return;
+  cliente.setTimeout(8);  // segundos
+  http.setConnectTimeout(8000);
+}
+
+// POST no Apps Script. Devolve true se ele respondeu "ok"; senão, o motivo em `erro`.
+static bool postar(const String& destino, const String& corpo, uint16_t esperaMs, char* erro, size_t tamanho) {
   String confirmacao, resposta;
   int codigo;
   {
@@ -72,13 +100,13 @@ static bool transmitir(uint32_t dia, const String& conteudo, const String& url) 
     // O redirecionamento é seguido à mão: a biblioteca repetiria no GET o
     // Content-Length do POST, sem corpo, e o Google recusa ou fica esperando.
     http.setFollowRedirects(HTTPC_DISABLE_FOLLOW_REDIRECTS);
-    http.setTimeout(ESPERA_DRIVE_MS);
+    limitar(cliente, http, esperaMs);
     if (!http.begin(cliente, destino)) {
-      snprintf(ultimoErro, sizeof(ultimoErro), "endereco invalido");
+      snprintf(erro, tamanho, "endereco invalido");
       return false;
     }
     http.addHeader("Content-Type", "text/plain; charset=utf-8");
-    codigo = http.POST(conteudo);
+    codigo = http.POST(corpo);
     if (codigo == 302 || codigo == 303) confirmacao = http.getLocation();
     else if (codigo > 0) resposta = http.getString();
     http.end();
@@ -88,9 +116,9 @@ static bool transmitir(uint32_t dia, const String& conteudo, const String& url) 
     WiFiClientSecure cliente;
     cliente.setInsecure();
     HTTPClient http;
-    http.setTimeout(ESPERA_DRIVE_MS);
+    limitar(cliente, http, esperaMs);
     if (!http.begin(cliente, confirmacao)) {
-      snprintf(ultimoErro, sizeof(ultimoErro), "endereco de confirmacao invalido");
+      snprintf(erro, tamanho, "endereco de confirmacao invalido");
       return false;
     }
     codigo = http.GET();
@@ -98,15 +126,22 @@ static bool transmitir(uint32_t dia, const String& conteudo, const String& url) 
     http.end();
   }
   if (codigo != 200) {
-    snprintf(ultimoErro, sizeof(ultimoErro), "sem resposta do Drive (codigo %d)", codigo);
+    snprintf(erro, tamanho, "sem resposta do Drive (codigo %d)", codigo);
     return false;
   }
   if (resposta.indexOf("\"ok\":true") < 0) {
-    snprintf(ultimoErro, sizeof(ultimoErro), "o script nao confirmou o envio");
+    snprintf(erro, tamanho, "o script nao confirmou o envio");
     return false;
   }
-  ultimoErro[0] = 0;
+  erro[0] = 0;
   return true;
+}
+
+static bool transmitir(uint32_t dia, const String& conteudo, const String& url) {
+  char data[11], parametro[20];
+  dataDeDias(dia, data);
+  snprintf(parametro, sizeof(parametro), "dia=%s", data);
+  return postar(comParametro(url, parametro), conteudo, ESPERA_DRIVE_MS, ultimoErro, sizeof(ultimoErro));
 }
 
 static bool enviar(uint32_t dia, const String& conteudo, const String& url) {
@@ -201,6 +236,90 @@ void driveTick() {
     registrarEvento(texto);
   } else {
     rodadaEmCurso = false;  // falhou: tenta de novo na próxima rodada
+  }
+}
+
+// ---------------------------------------------------------------------------
+// E-mail de alerta
+// ---------------------------------------------------------------------------
+void driveAlerta(const char* texto) {
+  if (!ajustes.alertas) return;
+  DadosTela d = lerDados();
+  char comData[FilaAlertas::TAMANHO];
+  if (d.temHora) snprintf(comData, sizeof(comData), "%02u/%02u %02u:%02u - %s", d.dia, d.mes, d.hora, d.minuto, texto);
+  else snprintf(comData, sizeof(comData), "%s", texto);
+  fila.por(comData);
+  ultimoAlertaMs = millis();
+}
+
+void alertasAtualizarJa() {
+  houveSinal = false;  // manda o sinal de vida logo
+  alertaFalhou = false;
+}
+
+const char* alertasTestar() {
+  if (!ajustes.alertas) return "Ligue o e-mail de alerta e salve antes";
+  if (WiFi.status() != WL_CONNECTED) return "Sem Wi-Fi da casa";
+  driveAlerta("Teste do e-mail de alerta");
+  ultimoAlertaMs = millis() - ESPERA_JUNTAR_MS;  // o teste sai na hora
+  alertaFalhou = false;
+  return nullptr;
+}
+
+int alertasUltimoSinalMin() { return houveSinal ? static_cast<int>((millis() - ultimoSinalMs) / 60000UL) : -1; }
+const char* alertasErro() { return erroAlerta; }
+
+// Chamar no laço da tarefa web. Um envio por vez: primeiro os avisos da fila,
+// depois o sinal de vida. Ao desligar o alerta, avisa o script para não achar
+// que o controlador sumiu.
+void alertasTick() {
+  uint32_t agora = millis();
+  if (agora < ESPERA_APOS_LIGAR_MS || WiFi.status() != WL_CONNECTED) return;
+  String url, texto;
+  FilaAlertas enviando;
+  bool desligar = false;
+  {
+    Trava t;
+    if (!ajustes.alertas) {
+      fila.limpar();
+      if (ajustes.driveUrl[0] == 0) vigiado = false;
+      if (!vigiado) {
+        erroAlerta[0] = 0;
+        return;
+      }
+      desligar = true;
+    }
+    if (alertaFalhou && agora - falhaAlertaMs < ESPERA_FALHA_ALERTA_MS) return;
+    if (fila.tamanho() > 0) {
+      if (millis() - ultimoAlertaMs < ESPERA_JUNTAR_MS) return;
+      enviando = fila;
+    } else if (!desligar && houveSinal && agora - ultimoSinalMs < INTERVALO_SINAL_MS) {
+      return;
+    }
+    url = ajustes.driveUrl;
+  }
+  // O Google recusa um POST sem corpo, por isso o sinal também leva texto.
+  const char* parametro = desligar ? "vivo=0" : "vivo=1";
+  bool sinal = enviando.tamanho() == 0;
+  if (sinal) {
+    texto = "vivo";
+  } else {
+    parametro = "alerta=1";
+    for (uint8_t i = 0; i < enviando.tamanho(); i++) texto += String(enviando.item(i)) + "\n";
+  }
+  bool ok = postar(comParametro(url, parametro), texto, ESPERA_ALERTA_MS, erroAlerta, sizeof(erroAlerta));
+  Trava t;
+  alertaFalhou = !ok;
+  if (!ok) {
+    falhaAlertaMs = millis();
+  } else if (desligar) {
+    vigiado = false;
+  } else if (sinal) {
+    houveSinal = vigiado = true;
+    ultimoSinalMs = millis();
+  } else {
+    for (uint8_t i = 0; i < enviando.tamanho(); i++) fila.remover(enviando.item(i));
+    registrarEvento("Alerta enviado por e-mail");
   }
 }
 

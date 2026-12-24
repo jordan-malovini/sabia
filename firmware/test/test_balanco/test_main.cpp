@@ -215,6 +215,43 @@ void test_solo_cheio_recomeca_a_conta() {
   for (uint8_t s = 1; s <= NUM_SETORES; s++) TEST_ASSERT_EQUAL_UINT8(100, b.saldoPct(s));
 }
 
+void test_et0_da_internet_guarda_os_ultimos_dias() {
+  Et0Internet e;
+  TEST_ASSERT_TRUE(isnan(e.obter(9000)));
+  TEST_ASSERT_TRUE(isnan(e.obter(0)));  // sem relógio não há dia
+  e.guardar(9000, 5.0f);
+  e.guardar(9001, 4.0f);
+  e.guardar(9001, 4.5f);  // o mesmo dia é atualizado
+  TEST_ASSERT_TRUE(perto(e.obter(9001), 4.5f));
+  e.guardar(9002, 6.0f);
+  e.guardar(9003, 3.0f);  // sai o mais antigo
+  TEST_ASSERT_TRUE(isnan(e.obter(9000)));
+  TEST_ASSERT_TRUE(perto(e.obter(9001), 4.5f));
+  TEST_ASSERT_TRUE(perto(e.obter(9003), 3.0f));
+  e.guardar(9004, NAN);
+  e.guardar(9004, -1.0f);
+  e.guardar(9004, 99.0f);
+  TEST_ASSERT_TRUE(isnan(e.obter(9004)));
+}
+
+void test_aviso_do_pluviometro() {
+  AvisoPluviometro a;
+  TEST_ASSERT_FALSE(a.tick(9001, 0));  // pausa que já estava gravada ao ligar
+  TEST_ASSERT_FALSE(a.tick(9001, 0));
+  TEST_ASSERT_FALSE(a.tick(0, 0));     // cancelada
+  TEST_ASSERT_TRUE(a.tick(9002, 0));   // pausa nova, pluviômetro zerado
+  TEST_ASSERT_TRUE(a.ativo());
+  TEST_ASSERT_FALSE(a.tick(9002, 0));
+  TEST_ASSERT_TRUE(a.ativo());
+  a.tick(9002, 1.2f);                  // contou: o aviso some
+  TEST_ASSERT_FALSE(a.ativo());
+  TEST_ASSERT_FALSE(a.tick(9005, 3.0f));  // pausa com chuva marcada: nada
+  TEST_ASSERT_TRUE(a.tick(9007, 0));
+  a.dispensar();
+  a.tick(9007, 0);
+  TEST_ASSERT_FALSE(a.ativo());
+}
+
 int main(int, char**) {
   UNITY_BEGIN();
   RUN_TEST(test_solo_cheio_recomeca_a_conta);
@@ -231,5 +268,7 @@ int main(int, char**) {
   RUN_TEST(test_salvar_e_recuperar);
   RUN_TEST(test_capacidade_menor_corta_o_saldo);
   RUN_TEST(test_chuva_das_ultimas_24_horas);
+  RUN_TEST(test_et0_da_internet_guarda_os_ultimos_dias);
+  RUN_TEST(test_aviso_do_pluviometro);
   return UNITY_END();
 }
