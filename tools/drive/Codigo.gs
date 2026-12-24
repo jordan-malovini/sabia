@@ -57,6 +57,7 @@ function doPost(e) {
 // Rode uma vez pelo editor (botão "Executar"): pede as autorizações, cria a
 // conferência a cada 5 minutos e manda um e-mail de teste.
 function instalarAlertas() {
+  ScriptApp.requireAllScopes(ScriptApp.AuthMode.FULL);  // se alguma permissão ficou de fora, o Google pede de novo
   criarConferencia();
   mandarEmail("SABIA: alertas instalados",
     "Este é o e-mail que vai receber os avisos do SABIÁ.\n" +
@@ -67,9 +68,11 @@ function instalarAlertas() {
 // (Configurações do projeto > Propriedades do script) e de mandar um "oi" para o bot.
 // O token não vai no código, porque o código é público.
 function instalarTelegram() {
+  ScriptApp.requireAllScopes(ScriptApp.AuthMode.FULL);
   const guardado = PropertiesService.getScriptProperties();
   const token = String(guardado.getProperty("TELEGRAM_TOKEN") || "").trim();
   if (!token) throw new Error("Falta a propriedade TELEGRAM_TOKEN (Configurações do projeto > Propriedades do script).");
+  if (!/^\d+:[\w-]+$/.test(token)) throw new Error("TELEGRAM_TOKEN não parece um token. Deixe só o que o BotFather mandou (números, dois-pontos e letras), sem aspas, espaços nem outro texto.");
   const conversa = chamarTelegram(token, "getUpdates", {}).result
     .map(function (u) { return u.message && u.message.chat; })
     .filter(function (c) { return c && c.type === "private"; })
@@ -193,7 +196,11 @@ function chamarTelegram(token, metodo, dados) {
     resposta = JSON.parse(UrlFetchApp.fetch("https://api.telegram.org/bot" + token + "/" + metodo,
       { method: "post", contentType: "application/json", payload: JSON.stringify(dados), muteHttpExceptions: true }).getContentText());
   } catch (erro) {
-    throw new Error("Telegram sem resposta");  // o erro original traz o endereço, com o token
+    // O erro original pode trazer o endereço, com o token: ele sai escondido.
+    let motivo = String(erro).split(token).join("***");
+    const segredo = token.split(":")[1];
+    if (segredo) motivo = motivo.split(segredo).join("***");
+    throw new Error("Telegram sem resposta: " + motivo);
   }
   if (!resposta.ok) throw new Error("Telegram recusou: " + resposta.description);
   return resposta;

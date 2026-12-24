@@ -66,7 +66,7 @@ Para mandar para outro e-mail, preencha `EMAIL_DESTINO` no começo do script (e 
 1. No Telegram, fale com o **@BotFather**, mande `/newbot` e siga as perguntas. Ele devolve um **token**. O token é uma senha: não mande para ninguém nem ponha no código.
 2. Abra a conversa com o seu bot novo e toque em **Iniciar** (ou mande um "oi").
 3. No editor do script, em **Configurações do projeto** (engrenagem) → **Propriedades do script**, adicione a propriedade `TELEGRAM_TOKEN` com o token e salve.
-4. Volte ao editor, escolha a função `instalarTelegram` e clique em **Executar**. Autorize o acesso a um serviço externo. Deve chegar "SABIA: avisos no Telegram instalados." no Telegram.
+4. Volte ao editor, escolha a função `instalarTelegram` e clique em **Executar**. Se o Google pedir autorização, marque **todas** as caixas (uma delas é o acesso a um serviço externo). Deve chegar "SABIA: avisos no Telegram instalados." no Telegram.
 5. Publique uma **nova versão** da implantação, como no passo 3 acima.
 
 ## Painel no computador
