@@ -20,6 +20,9 @@ constexpr uint32_t INTERVALO_MS = 15UL * 60UL * 1000UL;
 constexpr uint32_t ESPERA_FALHA_MS = 5UL * 60UL * 1000UL;
 constexpr uint32_t VALIDADE_MS = 60UL * 60UL * 1000UL;  // mais velha que isso não vale
 constexpr uint8_t HORAS = 48;
+// Depois de ligar (queda de energia), o roteador/Starlink conecta o Wi-Fi mas ainda
+// não tem internet. A primeira consulta espera esse tempo, para não prender a placa.
+constexpr uint32_t ESPERA_APOS_LIGAR_MS = 3UL * 60UL * 1000UL;
 
 static float ventoAgora = NAN, rajadaAgora = NAN;
 static float ventoH[HORAS], rajadaH[HORAS], chuvaH[HORAS], probH[HORAS];
@@ -48,6 +51,7 @@ void previsaoTick() {
     lon = ajustes.longitude;
   }
   if (WiFi.status() != WL_CONNECTED) return;
+  if (!forcar && agora < ESPERA_APOS_LIGAR_MS) return;
   if (!forcar && proximaMs != 0 && static_cast<int32_t>(agora - proximaMs) < 0) return;
   forcar = false;
 
@@ -60,9 +64,11 @@ void previsaoTick() {
            static_cast<double>(lat), static_cast<double>(lon), HORAS);
 
   WiFiClientSecure cliente;
+  cliente.setTimeout(5);  // segundos: conexão e leitura TLS
   cliente.setInsecure();  // como no Drive: o ESP não guarda as autoridades certificadoras
   HTTPClient http;
-  http.setTimeout(8000);
+  http.setConnectTimeout(4000);
+  http.setTimeout(6000);
   int codigo = -1;
   String corpo;
   if (http.begin(cliente, url)) {
