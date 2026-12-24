@@ -588,6 +588,68 @@ void test_historico_de_varios_dias() {
   TEST_ASSERT_TRUE(doc["et0Mm"][29].isNull());
 }
 
+void test_pausa_maxima_nos_ajustes() {
+  JsonDocument doc;
+  configCompleta(doc);
+  Ajustes a;
+  lerAjustes(doc.as<JsonVariantConst>(), a);
+  TEST_ASSERT_EQUAL_UINT32(3600, a.controlador.pausaMaximaS);
+  doc["bomba"]["pausaMaxMin"] = 15;
+  TEST_ASSERT_NULL(validarConfig(doc.as<JsonVariantConst>()));
+  lerAjustes(doc.as<JsonVariantConst>(), a);
+  TEST_ASSERT_EQUAL_UINT32(900, a.controlador.pausaMaximaS);
+  doc["bomba"]["pausaMaxMin"] = 0;
+  TEST_ASSERT_NOT_NULL(validarConfig(doc.as<JsonVariantConst>()));
+  doc["bomba"].remove("pausaMaxMin");  // ajustes importados de antes
+  TEST_ASSERT_NULL(validarConfig(doc.as<JsonVariantConst>()));
+}
+
+void test_endereco_do_drive_so_para_quem_entrou() {
+  JsonDocument gravado;
+  configCompleta(gravado);
+  gravado["registro"]["drive"] = true;
+  gravado["registro"]["driveUrl"] = "https://script.google.com/macros/s/abc/exec";
+
+  JsonDocument visto;
+  visto.set(gravado);
+  ocultarSegredos(visto);
+  TEST_ASSERT_EQUAL_STRING("", visto["registro"]["driveUrl"].as<const char*>());
+  TEST_ASSERT_TRUE(visto["registro"]["driveUrlOculto"].as<bool>());
+
+  restaurarSegredos(visto, gravado.as<JsonVariantConst>());  // salvo sem ver o endereço: mantém
+  TEST_ASSERT_EQUAL_STRING("https://script.google.com/macros/s/abc/exec", visto["registro"]["driveUrl"].as<const char*>());
+  TEST_ASSERT_TRUE(visto["registro"]["driveUrlOculto"].isNull());
+  TEST_ASSERT_NULL(validarConfig(visto.as<JsonVariantConst>()));
+
+  JsonDocument apagado;
+  apagado.set(gravado);
+  apagado["registro"]["driveUrl"] = "";  // quem vê o endereço pode apagar
+  restaurarSegredos(apagado, gravado.as<JsonVariantConst>());
+  TEST_ASSERT_EQUAL_STRING("", apagado["registro"]["driveUrl"].as<const char*>());
+
+  JsonDocument semDrive;
+  configCompleta(semDrive);
+  ocultarSegredos(semDrive);
+  TEST_ASSERT_TRUE(semDrive["registro"]["driveUrlOculto"].isNull());
+}
+
+void test_pausa_no_estado() {
+  SaidasMudas saidas;
+  Controlador c(saidas);
+  c.iniciar();
+  Agenda agenda(c);
+  Momento agora;
+  c.pedir(1, 600);
+  uint32_t ms = 0;
+  for (; ms < 5000; ms += 100) c.tick(ms);
+  c.pausar();
+  for (; ms < 65000; ms += 100) c.tick(ms);
+  JsonDocument doc;
+  regaParaJson(doc.to<JsonObject>(), c, agenda, false, agora);
+  TEST_ASSERT_EQUAL_STRING("pausado", doc["atual"]["fase"].as<const char*>());
+  TEST_ASSERT_TRUE(doc["atual"]["paraEmS"].as<int>() > 3500 && doc["atual"]["paraEmS"].as<int>() <= 3540);
+}
+
 int main() {
   UNITY_BEGIN();
   RUN_TEST(test_hora_de_texto);
@@ -598,6 +660,9 @@ int main() {
   RUN_TEST(test_fuso);
   RUN_TEST(test_config_padrao_e_valida);
   RUN_TEST(test_config_invalida_diz_o_motivo);
+  RUN_TEST(test_pausa_maxima_nos_ajustes);
+  RUN_TEST(test_endereco_do_drive_so_para_quem_entrou);
+  RUN_TEST(test_pausa_no_estado);
   RUN_TEST(test_ler_ajustes);
   RUN_TEST(test_ler_vento_e_previsao);
   RUN_TEST(test_mesclar_completa_config_antiga);

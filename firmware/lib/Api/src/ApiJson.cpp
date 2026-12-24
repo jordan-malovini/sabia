@@ -205,6 +205,7 @@ void configPadrao(JsonDocument& doc) {
   bomba["atrasoFecharS"] = 1;
   bomba["sobreposicaoS"] = 2;
   bomba["pausaEntreSetoresS"] = 3;
+  bomba["pausaMaxMin"] = 60;
 
   JsonArray setores = doc["setores"].to<JsonArray>();
   for (uint8_t i = 1; i <= NUM_SETORES; i++) {
@@ -345,6 +346,8 @@ const char* validarConfig(JsonVariantConst c) {
   if (!inteiro(bomba["atrasoFecharS"], 0, 30, n)) return "Bomba: atraso para fechar fora da faixa (0 a 30 s)";
   if (!inteiro(bomba["sobreposicaoS"], 0, 30, n)) return "Bomba: sobreposição fora da faixa (0 a 30 s)";
   if (!inteiro(bomba["pausaEntreSetoresS"], 0, 120, n)) return "Bomba: pausa fora da faixa (0 a 120 s)";
+  if (!bomba["pausaMaxMin"].isNull() && !inteiro(bomba["pausaMaxMin"], 5, 240, n))
+    return "Bomba: pausa máxima da rega fora da faixa (5 a 240 min)";
 
   JsonVariantConst retomada = c["retomada"];
   if (!retomada["ativa"].is<bool>()) return "Queda de energia: falta dizer se a retomada está ligada";
@@ -425,6 +428,20 @@ const char* validarConfig(JsonVariantConst c) {
   return nullptr;
 }
 
+void ocultarSegredos(JsonDocument& doc) {
+  const char* url = doc["registro"]["driveUrl"] | "";
+  if (url[0] == 0) return;
+  doc["registro"]["driveUrl"] = "";
+  doc["registro"]["driveUrlOculto"] = true;
+}
+
+void restaurarSegredos(JsonDocument& novo, JsonVariantConst antigo) {
+  if (!(novo["registro"]["driveUrlOculto"] | false)) return;
+  novo["registro"].remove("driveUrlOculto");
+  const char* url = novo["registro"]["driveUrl"] | "";
+  if (url[0] == 0) novo["registro"]["driveUrl"] = antigo["registro"]["driveUrl"] | "";
+}
+
 void lerAjustes(JsonVariantConst c, Ajustes& a) {
   a = Ajustes();
   JsonVariantConst bomba = c["bomba"];
@@ -433,6 +450,7 @@ void lerAjustes(JsonVariantConst c, Ajustes& a) {
   a.controlador.atrasoFechamentoMs = (bomba["atrasoFecharS"] | 1UL) * 1000UL;
   a.controlador.sobreposicaoMs = (bomba["sobreposicaoS"] | 2UL) * 1000UL;
   a.controlador.pausaEntreSetoresMs = (bomba["pausaEntreSetoresS"] | 3UL) * 1000UL;
+  a.controlador.pausaMaximaS = (bomba["pausaMaxMin"] | 60UL) * 60UL;
 
   uint32_t maior = 0;
   JsonArrayConst setores = c["setores"].as<JsonArrayConst>();
@@ -543,6 +561,7 @@ void regaParaJson(JsonObject o, const Controlador& c, const Agenda& a, bool temH
     atual["restanteS"] = c.restanteS();
     atual["duracaoS"] = c.duracaoAtualS();
     atual["bomba"] = c.estado() == Estado::Regando || c.estado() == Estado::Trocando;
+    if (c.pausaRestanteS() > 0) atual["paraEmS"] = c.pausaRestanteS();  // pausa esquecida para tudo
   } else {
     o["atual"] = static_cast<const char*>(nullptr);
   }

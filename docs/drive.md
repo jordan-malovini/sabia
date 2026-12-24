@@ -41,7 +41,9 @@ O toque em "Tudo certo", no topo da página, mostra até que dia o registro já 
 Pelo mesmo script, o SABIÁ manda um e-mail quando:
 
 - uma rega da agenda não acontece: a energia voltou tarde demais, a rega interrompida não foi retomada ou o setor caiu fora da janela de horário;
-- o controlador fica **3 horas sem dar sinal** (falta de energia, internet fora ou defeito), e de novo quando ele volta.
+- o controlador fica **3 horas sem dar sinal** (falta de energia, internet fora ou defeito), e de novo quando ele volta;
+- uma rega fica pausada além do limite e é parada;
+- o controlador reinicia por erro do programa, a bateria do relógio está fraca ou um firmware novo falha e o anterior volta.
 
 Pulos de propósito (solo com água, chuva, previsão de chuva, pausa) não geram e-mail.
 

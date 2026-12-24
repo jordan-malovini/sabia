@@ -119,7 +119,7 @@ No 12864-21M V1.5, o pino 1 é o GND, à direita olhando por trás, e o lugar do
 | Reed do pluviômetro | GPIO 14 e GND (pull-up de 10 kΩ e capacitor de 100 nF, ver acima) |
 | Encoder A, B, botão | GPIO 1, 2, 42; comum no GND |
 
-Para testar sem o pluviômetro, encoste um fio do GPIO 14 no GND: cada toque vale uma basculada. A página `http://192.168.4.1/teste-pinos` testa os pinos de sinal do mesmo jeito.
+Para testar sem o pluviômetro, encoste um fio do GPIO 14 no GND: cada toque vale uma basculada.
 
 ## Estrutura física
 

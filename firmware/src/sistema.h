@@ -1,9 +1,10 @@
 // SABIÁ - o que o programa principal compartilha com o servidor web.
 //
-// O servidor web roda numa tarefa própria, para que um cliente lento na rede
-// nunca atrase a sequência de válvulas e bomba. Por isso, tudo o que está
-// aqui só pode ser usado com a trava fechada (classe Trava): o loop principal
-// fecha a trava a cada volta e a tarefa web fecha enquanto lê ou altera algo.
+// O servidor web roda numa tarefa própria, e a conversa com a internet (Drive,
+// e-mail, clima e hora) em outra, para que a rede nunca atrase as válvulas nem
+// a internet lenta atrase a página. Por isso, tudo o que está aqui só pode ser
+// usado com a trava fechada (classe Trava): o loop principal fecha a trava a
+// cada volta e as outras tarefas fecham enquanto leem ou alteram algo.
 #pragma once
 
 #include <ArduinoJson.h>
@@ -34,9 +35,9 @@ enum Etapa : uint8_t {
 };
 struct CaixaPreta {
   uint32_t magico;
-  uint8_t etapaLoop, etapaWeb;
+  uint8_t etapaLoop, etapaWeb, etapaNuvem;
   uint32_t memoriaLivre, memoriaMinima;  // bytes
-  uint32_t pilhaLoop, pilhaWeb;          // menor folga da pilha, em bytes
+  uint32_t pilhaLoop, pilhaWeb, pilhaNuvem;  // menor folga da pilha, em bytes
 };
 extern CaixaPreta caixaPreta;
 
@@ -106,7 +107,7 @@ float balancoChuva24hMm();
 bool balancoAdiando();                             // choveu o bastante para adiar as regas automáticas
 
 // Envio ao Google Drive e e-mail de alerta (drive.cpp). driveTick e alertasTick
-// rodam na tarefa web; driveAlerta é chamada com a trava fechada.
+// rodam na tarefa da nuvem; driveAlerta é chamada com a trava fechada.
 void driveAlerta(const char* texto);      // põe na fila do e-mail, com a data e a hora
 void alertasTick();
 void alertasAtualizarJa();                // depois de mudar os ajustes
@@ -120,7 +121,7 @@ const char* driveUltimoErro();
 bool driveEnvioRecente(uint32_t agoraMs);  // um envio começou há menos de 1 min e não falhou
 bool driveFalhou();                        // o último envio não deu certo
 
-// Previsão do tempo pelo Open-Meteo (previsao.cpp). previsaoTick roda na tarefa web.
+// Previsão do tempo pelo Open-Meteo (previsao.cpp). previsaoTick roda na tarefa da nuvem.
 void previsaoTick();
 void previsaoAtualizarJa();                    // depois de mudar os ajustes
 float previsaoVentoMs(bool rajada);            // vento de agora pela previsão; NAN sem dado recente
@@ -134,6 +135,12 @@ const char* previsaoErro();                    // "" se a última consulta deu c
 void anemometroTick(uint32_t agoraMs);
 float anemometroMediaMs();                     // média dos últimos 2 min; NAN desligado
 float anemometroRajadaMs();                    // maior média de 3 s nos últimos 10 min; NAN desligado
+
+// Firmware novo em teste (firmware.cpp): só é confirmado depois de um tempo funcionando.
+constexpr uint32_t FIRMWARE_TESTE_MS = 5UL * 60UL * 1000UL;
+bool firmwareEmTeste();     // ainda pode voltar para o anterior
+bool firmwareConfirmar();   // true se confirmou agora
+bool firmwareVoltou();      // o bootloader já voltou para o anterior alguma vez desde a última atualização
 
 // Aviso do pluviômetro (main.cpp): pausa por chuva sem nada marcado.
 bool avisoPluviometroAtivo();

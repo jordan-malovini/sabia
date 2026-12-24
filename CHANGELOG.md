@@ -4,6 +4,15 @@ Formato: uma seção por versão, da mais nova para a mais antiga.
 
 ## [0.1] - em desenvolvimento
 
+### Segurança e firmeza (24/12/2026)
+- O tempo de rega pausada não conta mais como água aplicada. Pausa esquecida para tudo depois de 60 min (ajustável)
+  e avisa; queda de energia durante a pausa não volta a regar.
+- Firmware novo fica 5 min em teste: se reiniciar antes, volta o anterior sozinho.
+- Internet (Drive, e-mail, previsão e hora) numa tarefa separada: a página não trava com a internet lenta.
+- O endereço do Apps Script só aparece para quem entrou com a senha.
+- E-mail também no reinício por erro, na bateria fraca do relógio e quando um firmware volta.
+- Saiu a página `/teste-pinos`, que abria sem senha e mexia nos pinos.
+
 ### Adicionado (24/12/2026)
 - Evaporação (ET0) do balanço hídrico pela internet (Open-Meteo, padrão) ou pelo sensor, escolhida em "Ajuste pelo
   clima". Sem internet no dia, vale o sensor.

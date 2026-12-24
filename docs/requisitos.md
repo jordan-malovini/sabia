@@ -29,7 +29,7 @@
 | RF10 | Servir página web local com painel, destaque do setor regando, fila, histórico em gráficos e download em CSV. |
 | RF11 | Registrar dados na flash e no cartão SD, e enviá-los ao Google Drive, apagando do cartão só depois da confirmação. |
 | RF12 | Continuar irrigando pela agenda se faltar rede, e criar o próprio Wi-Fi (modo AP) como acesso alternativo. |
-| RF13 | Aplicar limites de segurança: tempo máximo por setor e janela de horário. Depois de uma queda de energia, esperar 10 min com tudo desligado e então retomar a rega de onde parou, com opção de retomar na hora ou cancelar. Se a energia ficar fora por mais de 2 h, não retomar. Se um horário da agenda passar com a energia fora, fazer essa rega quando ela voltar, até 3 h depois do horário (ajustável), com opção de começar na hora ou cancelar. |
+| RF13 | Aplicar limites de segurança: tempo máximo por setor e janela de horário. Depois de uma queda de energia, esperar 10 min com tudo desligado e então retomar a rega de onde parou, com opção de retomar na hora ou cancelar. Se a energia ficar fora por mais de 2 h, não retomar. Se um horário da agenda passar com a energia fora, fazer essa rega quando ela voltar, até 3 h depois do horário (ajustável), com opção de começar na hora ou cancelar. Uma rega pausada para por completo depois de um limite (padrão 60 min), não conta como água o tempo pausado e não volta sozinha depois de uma queda de energia. |
 | RF14 | Manter todas as saídas desligadas desde o boot: o nível de desligado é escrito antes de o pino virar saída. |
 | RF15 | Usar o watchdog do ESP32 para reiniciar o sistema, com todas as saídas desligadas, se o firmware travar. |
 | RF16 | Proteger os comandos: senha no Wi-Fi próprio (AP) e autenticação na página para ligar, parar e alterar ajustes. |
@@ -37,7 +37,8 @@
 | RF18 | Empilhar programas com horários sobrepostos: o segundo espera o primeiro terminar. |
 | RF19 | Permitir pausar as regas por chuva, de 1 a 14 dias, com retorno automático. |
 | RF20 | Guardar a agenda na memória não volátil do ESP e mostrar a próxima rega na tela. |
-| RF21 | Avisar por e-mail, se ligado, quando uma rega da agenda não acontecer ou o controlador ficar sem dar sinal. |
+| RF21 | Avisar por e-mail, se ligado, quando uma rega da agenda não acontecer, o controlador ficar sem dar sinal, reiniciar por erro ou precisar de atenção (bateria do relógio, pausa esquecida, firmware que voltou). |
+| RF22 | Depois de atualizar o firmware pela página, voltar sozinho para o anterior se o novo reiniciar antes de 5 minutos funcionando. |
 
 ## Requisitos não funcionais
 

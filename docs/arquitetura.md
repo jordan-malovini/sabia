@@ -119,6 +119,14 @@ sequenceDiagram
 - Ajustes: modo ciclo ou individual, horários e parâmetros de cada setor, com aviso de conflito entre horários.
 - Acesso: o Wi-Fi próprio (AP) tem senha, e ligar, parar ou alterar ajustes pede autenticação. Só consultar o painel pode ficar livre.
 
+## Tarefas do ESP
+
+- **loop:** válvulas, bomba, agenda, sensores, tela e encoder. Tem watchdog de 15 s.
+- **web:** a página e a rede (Wi-Fi e portal).
+- **nuvem:** Drive, e-mail, previsão do tempo e hora pela internet. Separada para a internet lenta não travar a página.
+
+As três dividem uma trava: cada uma só a fecha para ler ou alterar o estado, nunca durante uma conversa pela rede.
+
 ## Dados e registro
 
 - **Chuva:** intervalos de 10 minutos gravados só enquanto chove, somados por hora, dia e mês (cerca de 210 KB por ano no pior caso).
