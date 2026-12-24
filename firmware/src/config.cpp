@@ -52,6 +52,7 @@ void configAplicar(JsonVariantConst cfg) {
   balancoAplicarAjustes();
   interfaceOpcoes(novos.luzSegundos, novos.travarComandos, novos.girarTela, novos.logoEmRepouso);
   previsaoAtualizarJa();
+  alertasAtualizarJa();
 }
 
 }  // namespace sabia

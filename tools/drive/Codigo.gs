@@ -10,19 +10,32 @@
  * Reenviar o mesmo dia não duplica: as linhas antigas daquele dia são
  * trocadas pelas novas.
  *
+ * E-mail de alerta (opcional, rode instalarAlertas uma vez):
+ * - POST ?alerta=1 com o texto no corpo: manda o texto por e-mail;
+ * - POST ?vivo=1: sinal de vida, a cada 30 min. Se parar por HORAS_SEM_SINAL,
+ *   sai um e-mail, e outro quando voltar. ?vivo=0 desliga essa conferência.
+ *
  * Como instalar: docs/drive.md.
  */
 
 const PASTA = "SABIA";
+const EMAIL_DESTINO = "";  // vazio: o e-mail da conta que publicou o script
+const HORAS_SEM_SINAL = 3;
+const MAX_ALERTAS_POR_DIA = 12;
+const FUSO = "America/Sao_Paulo";
 const CABECALHO = ["dia", "tipo", "hora", "valor1", "valor2", "valor3", "valor4", "valor5", "valor6", "valor7"];
 
 function doPost(e) {
   const trava = LockService.getScriptLock();
   try {
     trava.waitLock(20000);
-    const dia = String((e.parameter && e.parameter.dia) || "");
-    if (!/^\d{4}-\d{2}-\d{2}$/.test(dia)) return responder({ ok: false, erro: "dia invalido" });
+    const pedido = e.parameter || {};
     const texto = (e.postData && e.postData.contents) || "";
+    if (pedido.vivo !== undefined) return responder(receberSinal(pedido.vivo !== "0"));
+    if (pedido.alerta !== undefined) return responder(receberAlerta(texto));
+    const dia = String(pedido.dia || "");
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(dia)) return responder({ ok: false, erro: "dia invalido" });
+    registrarContato();
     const linhas = texto.split(/\r?\n/).filter(function (l) { return l.length > 0; }).map(function (l) { return linhaParaCelulas(dia, l); });
 
     const aba = abaDaSemana(dia);
@@ -34,6 +47,91 @@ function doPost(e) {
   } finally {
     trava.releaseLock();
   }
+}
+
+// ---------------------------------------------------------------------------
+// E-mail de alerta
+// ---------------------------------------------------------------------------
+
+// Rode uma vez pelo editor (botão "Executar"): pede as autorizações, cria a
+// conferência de hora em hora e manda um e-mail de teste.
+function instalarAlertas() {
+  ScriptApp.getProjectTriggers().forEach(function (g) {
+    if (g.getHandlerFunction() === "vigiar") ScriptApp.deleteTrigger(g);
+  });
+  ScriptApp.newTrigger("vigiar").timeBased().everyHours(1).create();
+  mandarEmail("SABIA: alertas instalados",
+    "Este é o e-mail que vai receber os avisos do SABIÁ.\n" +
+    "Falta implantar a nova versão do script e ligar o \"E-mail de alerta\" na página.");
+}
+
+// De hora em hora: o controlador parou de dar sinal?
+function vigiar() {
+  const guardado = PropertiesService.getScriptProperties();
+  if (!guardado.getProperty("monitorar") || guardado.getProperty("avisado")) return;
+  const ultimo = Number(guardado.getProperty("ultimoContato") || 0);
+  if (!ultimo || Date.now() - ultimo < HORAS_SEM_SINAL * 3600000) return;
+  mandarEmail("SABIA sem dar sinal",
+    "O controlador não fala com o Google desde " + dataHora(ultimo) + ".\n" +
+    "Pode ser falta de energia, internet fora ou o próprio controlador.\n" +
+    "Se choveu pouco, confira as regas.");
+  guardado.setProperty("avisado", "1");  // só depois de o e-mail sair: se falhar, tenta na próxima hora
+}
+
+// Qualquer contato do controlador conta. Se ele tinha sumido, avisa que voltou.
+function registrarContato() {
+  const guardado = PropertiesService.getScriptProperties();
+  guardado.setProperty("ultimoContato", String(Date.now()));
+  if (!guardado.getProperty("avisado")) return;
+  try {
+    mandarEmail("SABIA voltou a dar sinal",
+      "O controlador voltou a falar com o Google em " + dataHora(Date.now()) + ".\n" +
+      "Confira na página se alguma rega ficou para trás.");
+    guardado.deleteProperty("avisado");
+  } catch (erro) {
+    console.error(erro);  // o envio do registro não pode falhar por causa do e-mail
+  }
+}
+
+function receberSinal(monitorar) {
+  const guardado = PropertiesService.getScriptProperties();
+  if (!monitorar) {
+    guardado.deleteProperty("monitorar");
+    guardado.deleteProperty("avisado");
+    return { ok: true };
+  }
+  guardado.setProperty("monitorar", "1");
+  registrarContato();
+  return { ok: true };
+}
+
+function receberAlerta(texto) {
+  registrarContato();
+  const corpo = String(texto).trim().slice(0, 1000);
+  if (!corpo) return { ok: false, erro: "alerta vazio" };
+  const guardado = PropertiesService.getScriptProperties();
+  const agora = Date.now();
+  // O mesmo aviso de novo em menos de 1 h (o controlador não ouviu a resposta): não repete.
+  if (guardado.getProperty("alertaTexto") === corpo && agora - Number(guardado.getProperty("alertaHora")) < 3600000) {
+    return { ok: true, repetido: true };
+  }
+  const hoje = Utilities.formatDate(new Date(agora), FUSO, "yyyy-MM-dd");
+  const conta = String(guardado.getProperty("alertasDoDia") || "").split(":");
+  const enviados = conta[0] === hoje ? Number(conta[1]) : 0;
+  if (enviados >= MAX_ALERTAS_POR_DIA) return { ok: true, limite: true };
+  mandarEmail("SABIA: aviso do controlador", corpo + "\n\nDetalhes na página do SABIÁ, em Histórico.");
+  guardado.setProperty("alertaTexto", corpo);
+  guardado.setProperty("alertaHora", String(agora));
+  guardado.setProperty("alertasDoDia", hoje + ":" + (enviados + 1));
+  return { ok: true };
+}
+
+function mandarEmail(assunto, corpo) {
+  MailApp.sendEmail(EMAIL_DESTINO || Session.getEffectiveUser().getEmail(), assunto, corpo);
+}
+
+function dataHora(ms) {
+  return Utilities.formatDate(new Date(ms), FUSO, "dd/MM 'às' HH:mm");
 }
 
 // Abrir o endereço no navegador mostra se o script está no ar.

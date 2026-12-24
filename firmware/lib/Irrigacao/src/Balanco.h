@@ -86,6 +86,32 @@ class BalancoHidrico {
   bool confiavel_ = false;
 };
 
+// ET0 por dia vinda da internet (Open-Meteo). Vai para a memória permanente,
+// para valer no fechamento do dia mesmo depois de uma queda de energia.
+struct Et0Internet {
+  static constexpr uint8_t DIAS = 3;
+  uint32_t dia[DIAS] = {};  // dias desde 01/01/2000; 0 = vazio
+  float mm[DIAS] = {};
+  // Troca o valor do dia ou ocupa o lugar do mais antigo. Valor absurdo é ignorado.
+  void guardar(uint32_t d, float valorMm);
+  float obter(uint32_t d) const;  // NAN se não houver
+};
+
+// Uma pausa por chuva nova sem o pluviômetro ter contado nada em 24 h vira um
+// aviso, até ele contar, a pausa ser cancelada ou alguém dispensar.
+class AvisoPluviometro {
+ public:
+  // Chamar no loop. `pausaAte` é o dia em que a pausa termina (0 = sem pausa).
+  // Devolve true no momento em que o aviso aparece.
+  bool tick(uint32_t pausaAte, float chuva24hMm);
+  bool ativo() const { return ativo_; }
+  void dispensar() { ativo_ = false; }
+
+ private:
+  uint32_t antes_ = 0;
+  bool iniciado_ = false, ativo_ = false;
+};
+
 // Chuva das últimas 24 horas, em 24 gavetas de uma hora.
 class Chuva24h {
  public:

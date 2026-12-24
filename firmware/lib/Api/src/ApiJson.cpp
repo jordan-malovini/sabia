@@ -53,6 +53,18 @@ static unsigned diasNoMes(unsigned ano, unsigned mes) {
   return mes == 2 && bissexto(ano) ? 29 : DIAS[mes - 1];
 }
 
+uint8_t lerEt0OpenMeteo(JsonVariantConst resposta, Et0Internet& saida) {
+  JsonArrayConst datas = resposta["daily"]["time"], valores = resposta["daily"]["et0_fao_evapotranspiration"];
+  uint8_t n = 0;
+  for (size_t i = 0; i < datas.size() && i < valores.size() && n < Et0Internet::DIAS; i++) {
+    uint32_t dia = 0;
+    if (!valores[i].is<float>() || !diasDeData(datas[i] | "", dia)) continue;
+    saida.guardar(dia, valores[i].as<float>());
+    if (!isnan(saida.obter(dia))) n++;
+  }
+  return n;
+}
+
 bool diasDeData(const char* t, uint32_t& dias) {
   if (t == nullptr || strlen(t) != 10 || t[4] != '-' || t[7] != '-') return false;
   int seculo = 0, anoCurto = 0, mes = 0, dia = 0;
@@ -218,6 +230,7 @@ void configPadrao(JsonDocument& doc) {
   estacao["mmPorBasculada"] = 0.2;
   estacao["chuvaEfetivaMinMm"] = 2;
   estacao["capacidadeSoloMm"] = 40;
+  estacao["et0"] = "internet";
   estacao["latitude"] = static_cast<const char*>(nullptr);
   estacao["longitude"] = static_cast<const char*>(nullptr);
   estacao["ajusteTempC"] = 0;
@@ -256,6 +269,7 @@ void configPadrao(JsonDocument& doc) {
   registro["driveUrl"] = "";
   registro["envioHoras"] = 24;
   registro["diasNoCartao"] = 7;
+  registro["alertas"] = false;  // só depois de atualizar o script do Drive
 
   JsonObject display = doc["display"].to<JsonObject>();
   display["luzSegundos"] = 60;
@@ -381,6 +395,10 @@ const char* validarConfig(JsonVariantConst c) {
   if (!decimal(estacao["ajusteTempC"], -10.0f, 10.0f)) return "Estação: correção da temperatura fora da faixa (-10 a 10)";
   if (!estacao["climaIntervaloMin"].isNull() && !intervaloClimaValido(estacao["climaIntervaloMin"] | 0L))
     return "Estação: intervalo do clima deve ser 10, 20, 30 ou 60 min";
+  if (!estacao["et0"].isNull()) {
+    const char* fonte = estacao["et0"] | "";
+    if (strcmp(fonte, "internet") != 0 && strcmp(fonte, "sensor") != 0) return "Estação: a evaporação é \"internet\" ou \"sensor\"";
+  }
 
   if (!c["relogio"]["ntp"].is<bool>()) return "Relógio: falta dizer se acerta pela internet";
   if (!texto(c["relogio"]["fuso"], 1, 40)) return "Relógio: fuso horário inválido";
@@ -395,6 +413,9 @@ const char* validarConfig(JsonVariantConst c) {
   if (!registro["drive"].is<bool>() || !texto(registro["driveUrl"], 0, TAMANHO_URL - 1)) return "Registro: endereço do Apps Script longo demais";
   if (registro["drive"].as<bool>() && strncmp(registro["driveUrl"].as<const char*>(), "https://", 8) != 0)
     return "Registro: para enviar ao Drive, informe o endereço do Apps Script (começa com https://)";
+  if (!registro["alertas"].isNull() && !registro["alertas"].is<bool>()) return "Registro: falta dizer se o e-mail de alerta está ligado";
+  if ((registro["alertas"] | false) && strncmp(registro["driveUrl"] | "", "https://", 8) != 0)
+    return "Registro: o e-mail de alerta usa o Apps Script; informe o endereço dele";
 
   JsonVariantConst seguranca = c["seguranca"];
   if (!inteiro(seguranca["sessaoMin"], 5, 1440, n)) return "Segurança: tempo de sessão fora da faixa (5 a 1440 min)";
@@ -488,7 +509,9 @@ void lerAjustes(JsonVariantConst c, Ajustes& a) {
   a.logoEmRepouso = c["display"]["logoEmRepouso"] | true;
   a.drive = c["registro"]["drive"] | false;
   snprintf(a.driveUrl, sizeof(a.driveUrl), "%s", c["registro"]["driveUrl"] | "");
-  if (strncmp(a.driveUrl, "https://", 8) != 0) a.drive = false;
+  a.alertas = c["registro"]["alertas"] | false;
+  if (strncmp(a.driveUrl, "https://", 8) != 0) a.drive = a.alertas = false;
+  a.et0Internet = strcmp(c["estacao"]["et0"] | "internet", "sensor") != 0;
   a.envioHoras = c["registro"]["envioHoras"] | 24.0f;
   if (a.envioHoras < 0.1f) a.envioHoras = 0.1f;
   a.diasNoCartao = c["registro"]["diasNoCartao"] | 7;

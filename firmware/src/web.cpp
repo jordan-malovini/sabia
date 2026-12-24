@@ -497,6 +497,12 @@ static void tratarEstado() {
     }
     if (driveUltimoErro()[0] != 0) drive["erro"] = driveUltimoErro();
     else drive["erro"] = static_cast<const char*>(nullptr);
+    JsonObject alertas = sistema["alertas"].to<JsonObject>();
+    alertas["ativo"] = ajustes.alertas;
+    if (alertasUltimoSinalMin() >= 0) alertas["sinalMin"] = alertasUltimoSinalMin();
+    else alertas["sinalMin"] = static_cast<const char*>(nullptr);
+    if (alertasErro()[0] != 0) alertas["erro"] = alertasErro();
+    else alertas["erro"] = static_cast<const char*>(nullptr);
     sistema["rtc"] = temRelogio();
     sistema["rtcSemBateria"] = relogioPerdeuHora();
     sistema["horaInternet"] = horaDaInternet();
@@ -543,6 +549,8 @@ static void tratarEstado() {
     medida("pressaoHpa", leitura.pressaoHpa, 1);
     medida("lux", leitura.lux, 0);
     medida("et0HojeMm", balancoEt0Hoje(), 1);
+    if (const char* fonte = balancoEt0Fonte()) clima["et0Fonte"] = fonte;
+    else clima["et0Fonte"] = static_cast<const char*>(nullptr);
     medida("chuva24hMm", balancoChuva24hMm(), 1);
     medida("ventoMs", ventoAgoraMs(false), 1);
     medida("rajadaMs", ventoAgoraMs(true), 1);
@@ -558,6 +566,7 @@ static void tratarEstado() {
     vento["limiteMs"] = ajustes.vento.limiteMs;
 
     doc["adiandoPorChuva"] = balancoAdiando();
+    doc["avisoPluviometro"] = avisoPluviometroAtivo();
     doc["balancoAtivo"] = ajustes.balancoHidrico && balancoConfiavel();
 
     JsonArray setores = doc["setores"].to<JsonArray>();
@@ -604,6 +613,11 @@ static const char* executarComando(JsonVariantConst c) {
     return controlador.parar(static_cast<uint8_t>(setor)) ? nullptr : "Esse setor não está regando nem na fila";
   }
   if (strcmp(acao, "enviarDrive") == 0) return drivePedirEnvio();
+  if (strcmp(acao, "testarAlerta") == 0) return alertasTestar();
+  if (strcmp(acao, "dispensarAviso") == 0) {
+    avisoPluviometroDispensar();
+    return nullptr;
+  }
   if (strcmp(acao, "soloCheio") == 0) {
     balancoEncher();
     return nullptr;
@@ -921,6 +935,7 @@ static void tarefaWeb(void*) {
     ntpTick();
     caixaPreta.etapaWeb = ETAPA_WEB_DRIVE;
     driveTick();
+    alertasTick();
     caixaPreta.etapaWeb = ETAPA_WEB_PREVISAO;
     previsaoTick();
     caixaPreta.etapaWeb = ETAPA_NENHUMA;

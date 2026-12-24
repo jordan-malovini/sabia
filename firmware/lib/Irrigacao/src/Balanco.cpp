@@ -137,4 +137,38 @@ float Chuva24h::total(uint32_t horaAbsoluta) const {
   return soma;
 }
 
+void Et0Internet::guardar(uint32_t d, float valorMm) {
+  if (d == 0 || !(valorMm >= 0.0f && valorMm <= 20.0f)) return;  // NAN também cai aqui
+  uint8_t alvo = 0;
+  for (uint8_t i = 0; i < DIAS; i++) {
+    if (dia[i] == d) {
+      alvo = i;
+      break;
+    }
+    if (dia[i] < dia[alvo]) alvo = i;
+  }
+  dia[alvo] = d;
+  mm[alvo] = valorMm;
+}
+
+float Et0Internet::obter(uint32_t d) const {
+  for (uint8_t i = 0; d != 0 && i < DIAS; i++) {
+    if (dia[i] == d) return mm[i];
+  }
+  return NAN;
+}
+
+bool AvisoPluviometro::tick(uint32_t pausaAte, float chuva24hMm) {
+  bool nova = iniciado_ && pausaAte > antes_;
+  antes_ = pausaAte;
+  iniciado_ = true;
+  if (pausaAte == 0 || chuva24hMm > 0.0f) {
+    ativo_ = false;
+    return false;
+  }
+  if (!nova) return false;
+  ativo_ = true;
+  return true;
+}
+
 }  // namespace sabia

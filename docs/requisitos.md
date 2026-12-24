@@ -37,6 +37,7 @@
 | RF18 | Empilhar programas com horários sobrepostos: o segundo espera o primeiro terminar. |
 | RF19 | Permitir pausar as regas por chuva, de 1 a 14 dias, com retorno automático. |
 | RF20 | Guardar a agenda na memória não volátil do ESP e mostrar a próxima rega na tela. |
+| RF21 | Avisar por e-mail, se ligado, quando uma rega da agenda não acontecer ou o controlador ficar sem dar sinal. |
 
 ## Requisitos não funcionais
 

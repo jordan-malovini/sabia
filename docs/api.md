@@ -35,6 +35,7 @@ Se `/api/estado` não responder, a página entra em **modo demonstração** e si
     "wifi": true, "ip": "192.168.0.50", "modoAp": false,
     "cartaoSd": { "ok": true, "naFlash": false, "usoPct": 12 },
     "drive": { "ativo": true, "ultimoEnvio": "2026-11-06", "erro": null },
+    "alertas": { "ativo": true, "sinalMin": 12, "erro": null },
     "rtc": true, "rtcSemBateria": false, "horaInternet": false, "sensorClima": "BMP280", "ligadoHa": 273600
   },
   // sensorClima: "BME280", "BMP280" (sem umidade) ou null sem sensor
@@ -48,11 +49,11 @@ Se `/api/estado` não responder, a página entra em **modo demonstração** e si
   "pausaChuvaDias": 0,
   "retomada": null,
   "recuperacao": null,
-  "adiandoPorChuva": false, "balancoAtivo": true,
+  "adiandoPorChuva": false, "balancoAtivo": true, "avisoPluviometro": false,
   "clima": {
     "chuvaHojeMm": 4.2, "chuva24hMm": 4.2, "chuvaMesMm": 86, "tempC": 27.5,
     "tempMaxC": 31.2, "tempMinC": 21.4, "umidadePct": 62, "pressaoHpa": 1009.8, "lux": 54321,
-    "et0HojeMm": 4.6
+    "et0HojeMm": 4.6, "et0Fonte": "internet"
   },
   "setores": [
     { "saldoPct": 62, "proxima": "20:00 · 35 min", "adiadoAte": null }
@@ -77,8 +78,10 @@ Se `/api/estado` não responder, a página entra em **modo demonstração** e si
 - `setores` tem sempre 8 itens. `saldoPct` é a água no solo em relação a `estacao.capacidadeSoloMm`. Sem `proxima`, a página calcula a próxima rega de cada setor pela agenda.
 - `sistema.cartaoSd.naFlash` é `true` quando não há cartão e o registro vai para a memória interna do ESP. `ok` fica `false` se uma gravação falhar. `usoPct` só é medido na memória interna; com cartão vem `null`.
 - `sistema.drive.ultimoEnvio` é o último dia confirmado pelo Drive; `erro` traz o motivo da última falha.
+- `sistema.alertas`: e-mail de alerta. `sinalMin` é há quantos minutos o script confirmou o último sinal de vida (`null` se nenhum desde que ligou ou salvou).
+- `avisoPluviometro`: houve uma pausa por chuva e o pluviômetro não marcou nada nas últimas 24 h. Some quando ele marcar, com `dispensarAviso` ou ao cancelar a pausa.
 - `adiandoPorChuva`: choveu mais que `chuvaAdiarMm` em 24 h e os inícios automáticos estão sendo pulados. `balancoAtivo`: o balanço hídrico está ajustando os tempos (ver `docs/decisoes/2026-11-13-balanco-hidrico-so-economiza.md`).
-- `clima.et0HojeMm` é uma estimativa com a máxima e a mínima até agora. `saldoPct` fica `null` até o balanço fechar um dia com temperatura e latitude. `adiadoAte` ainda não é enviado.
+- `clima.et0HojeMm` é a evaporação do dia. `et0Fonte` diz de onde veio: `"internet"` (previsão do dia inteiro, Open-Meteo), `"sensor"` (estimativa com a máxima e a mínima até agora) ou `null`. `saldoPct` fica `null` até o balanço fechar um dia com temperatura e latitude. `adiadoAte` ainda não é enviado.
 
 ## Comandos
 
@@ -99,6 +102,8 @@ Se `/api/estado` não responder, a página entra em **modo demonstração** e si
 | `recuperar` | | Com uma rega atrasada esperando (ver `recuperacao`): começa agora. |
 | `cancelarRecuperacao` | | Desiste da rega atrasada. |
 | `enviarDrive` | | Envia ao Drive o registro de hoje até o momento, sem marcar o dia como enviado. O resultado aparece nos eventos. Precisa do envio ligado e do Wi-Fi da casa. |
+| `testarAlerta` | | Manda um e-mail de teste. Precisa do e-mail de alerta ligado e do Wi-Fi da casa; o resultado aparece em `sistema.alertas`. |
+| `dispensarAviso` | | Fecha o aviso do pluviômetro. |
 | `soloCheio` | — | Põe o saldo de todos os setores na capacidade do solo e o balanço volta a valer (instalação, ou chuva que o pluviômetro não mediu). |
 | `reiniciar` | | Reinicia o ESP. A rega em andamento volta depois da espera, se a retomada estiver ligada (RF13). |
 
@@ -132,7 +137,7 @@ Resposta: `200 {"ok": true}`, ou `400` com o motivo em texto (por exemplo, "Esse
       "janela": ["00:00", "23:59"], "fator": 1.0
     }
   ],
-  "estacao": { "mmPorBasculada": 0.2, "chuvaEfetivaMinMm": 2, "capacidadeSoloMm": 40, "latitude": null, "longitude": null, "ajusteTempC": 0, "climaIntervaloMin": 10 },
+  "estacao": { "mmPorBasculada": 0.2, "chuvaEfetivaMinMm": 2, "capacidadeSoloMm": 40, "et0": "internet", "latitude": null, "longitude": null, "ajusteTempC": 0, "climaIntervaloMin": 10 },
   "previsao": {
     "vento": { "ativo": false, "limiteMs": 4, "usarRajada": false, "esperaMaxMin": 120, "esperaExtraMaxMin": 180 },
     "chuva": { "ativo": false, "mm": 5, "horas": 12, "probPct": 70 }
@@ -140,7 +145,7 @@ Resposta: `200 {"ok": true}`, ou `400` com o motivo em texto (por exemplo, "Esse
   "anemometro": { "ativo": false, "msPorHz": 0.667 },
   "relogio": { "ntp": true, "fuso": "America/Sao_Paulo" },
   "rede": { "wifiNome": "", "wifiSenha": "", "apNome": "SABIA", "apSenha": "", "apSempre": false },
-  "registro": { "drive": false, "driveUrl": "", "envioHoras": 24, "diasNoCartao": 7 },
+  "registro": { "drive": false, "driveUrl": "", "envioHoras": 24, "diasNoCartao": 7, "alertas": false },
   "display": { "luzSegundos": 60, "travarComandos": false },
   "seguranca": { "sessaoMin": 30 }
 }
@@ -157,6 +162,8 @@ Regras:
 - `registro.envioHoras`: de 0,1 a 168, aceita fração (0,1 h = 6 min). Cada rodada manda os dias encerrados que faltam; com menos de 24 h, manda também o dia de hoje até a hora (sem marcá-lo como enviado; só a falha vai para o histórico).
 - `previsao.vento`: nas regas da agenda, um setor de aspersão (`tipo: "aspersao"`) que chega na vez com vento acima de `limiteMs` vai para o fim da fila; se só sobram eles, tudo fica desligado esperando, até `esperaMaxMin`. Depois disso, se a previsão é de vento mais fraco, espera até a hora prevista (no máximo `esperaExtraMaxMin`) e rega; senão, rega já. Para voltar a regar antes, o vento tem de cair 1 m/s abaixo do limite. O vento só é conferido na partida do setor. Ver `lib/Irrigacao/src/Vento.h`.
 - `previsao.chuva`: o início automático da agenda é pulado se a soma da chuva prevista nas próximas `horas`, contando só as horas com chance ≥ `probPct`, chega a `mm`.
+- `estacao.et0`: `"internet"` (padrão) usa no balanço a ET0 do Open-Meteo, consultada a cada hora com `latitude` e `longitude` preenchidas; no dia sem resposta, vale o sensor. `"sensor"` usa só o sensor (Hargreaves).
+- `registro.alertas`: e-mail quando uma rega não acontece (energia voltou tarde, rega não retomada, setor fora da janela) e sinal de vida a cada 30 min. Usa `driveUrl`, mesmo com `drive` desligado. Ver `docs/drive.md`.
 - A previsão vem do Open-Meteo, a cada 15 min, com o Wi-Fi da casa e `estacao.latitude` e `estacao.longitude` preenchidas. Sem previsão recente (1 h), nada é segurado nem pulado.
 - `anemometro`: conchas com reed no GPIO 13. Ligado, substitui o vento da previsão. Vento médio de 2 min; rajada é a maior média de 3 s em 10 min.
 - `estacao.climaIntervaloMin`: 10, 20, 30 ou 60. De quanto em quanto tempo a média do clima (temperatura, umidade, pressão e luz) vai para o registro (linha `T`). Com menos de 60, o `historico?periodo=hoje` traz um ponto por intervalo, com rótulos `HH:MM`; com 60, um por hora (`0h` a `23h`). Ausente vale 10.

@@ -220,6 +220,7 @@ dialog .acoes-dialogo .btn{flex:1}
       <!-- PAINEL -->
       <section id="painel" class="pagina" style="display:flex;flex-direction:column;gap:16px">
         <p id="avisoBateria" class="aviso oculto">O relógio (RTC) parou numa queda de energia: a bateria dele (CR2032) está fraca ou faltando. Troque e acerte a hora em Ajustes &gt; Data e hora.</p>
+        <p id="avisoPluviometro" class="aviso oculto">Você pausou por chuva, mas o pluviômetro não marcou nada nas últimas 24 h. Se choveu, confira se ele está ligado. <button class="chip" id="btnAvisoPluv" type="button">Entendi</button></p>
         <section id="destaque" class="destaque" aria-live="polite"></section>
         <section class="numeros" id="numeros"></section>
         <div style="display:flex;justify-content:space-between;align-items:baseline">
@@ -396,12 +397,12 @@ function configPadrao() {
     balancoHidrico: true, adiarPorChuva: true, chuvaAdiarMm: 5,
     bomba: { usar: true, atrasoLigarS: 2, atrasoFecharS: 1, sobreposicaoS: 2, pausaEntreSetoresS: 3 },
     setores,
-    estacao: { mmPorBasculada: 0.2, chuvaEfetivaMinMm: 2, capacidadeSoloMm: 40, latitude: null, longitude: null, ajusteTempC: 0, climaIntervaloMin: 10 },
+    estacao: { et0: "internet", mmPorBasculada: 0.2, chuvaEfetivaMinMm: 2, capacidadeSoloMm: 40, latitude: null, longitude: null, ajusteTempC: 0, climaIntervaloMin: 10 },
     previsao: { vento: { ativo: false, limiteMs: 4, usarRajada: false, esperaMaxMin: 120, esperaExtraMaxMin: 180 }, chuva: { ativo: false, mm: 5, horas: 12, probPct: 70 } },
     anemometro: { ativo: false, msPorHz: 0.667 },
     relogio: { ntp: true, fuso: "America/Sao_Paulo" },
     rede: { wifiNome: "", wifiSenha: "", apNome: "SABIA", apSenha: "", apSempre: false },
-    registro: { drive: false, driveUrl: "", envioHoras: 24, diasNoCartao: 7 },
+    registro: { drive: false, driveUrl: "", envioHoras: 24, diasNoCartao: 7, alertas: false },
     display: { luzSegundos: 60, travarComandos: false, girar: false, logoEmRepouso: true },
     seguranca: { sessaoMin: 30 },
   };
@@ -499,14 +500,15 @@ const demo = {
     return {
       versao: "0.4-demo", hora: agora.toISOString(),
       sistema: { wifi: true, ip: "192.168.0.50", modoAp: false, cartaoSd: { ok: true, usoPct: 12 },
-        drive: { ativo: this.config.registro.drive, ultimoEnvio: "ontem, 23:00" }, rtc: true, ligadoHa: Math.round((Date.now() - this.t0) / 1000) + 86400 * 3 },
+        drive: { ativo: this.config.registro.drive, ultimoEnvio: "ontem, 23:00" }, alertas: { ativo: this.config.registro.alertas, sinalMin: 4, erro: null }, rtc: true, ligadoHa: Math.round((Date.now() - this.t0) / 1000) + 86400 * 3 },
       sessao: { logado: this.logado },
       atual: a ? { setor: a.setor, fase: a.fase, restanteS: a.restanteS, duracaoS: a.duracaoS, bomba: a.fase === "regando", origem: a.origem } : null,
       fila: this.fila.map(p => ({ ...p })),
       proximaRega: prox ? { programa: LETRAS[prox.programa], hora: prox.hora, quando: rotuloDia(prox.dias) } : null,
       pausaChuvaDias: this.pausaAte && this.pausaAte > agora ? Math.ceil((this.pausaAte - meiaNoite(agora)) / 86400000) : 0,
-      clima: { chuvaHojeMm: 4.2, chuvaMesMm: 86, tempC: 27.5, tempMaxC: 31.2, tempMinC: 21.4, umidadePct: 64, pressaoHpa: 1011.2, lux: 54321, et0HojeMm: 4.6, ventoMs: 2.8, rajadaMs: 5.1, ventoFonte: "previsao" },
+      clima: { chuvaHojeMm: 4.2, chuvaMesMm: 86, tempC: 27.5, tempMaxC: 31.2, tempMinC: 21.4, umidadePct: 64, pressaoHpa: 1011.2, lux: 54321, et0HojeMm: 4.6, et0Fonte: "internet", ventoMs: 2.8, rajadaMs: 5.1, ventoFonte: "previsao" },
       vento: { ativo: false, fase: "livre", esperando: false, restanteMin: 0, limiteMs: 4 },
+      avisoPluviometro: !!this.avisoPluv,
       setores: this.config.setores.map((s, i) => {
         const px = proximoInicio(this.config, agora, i, this.pausaAte);
         return {
@@ -549,6 +551,10 @@ const demo = {
       if (!this.atual) this.tick();
     } else if (c.acao === "chuva") {
       this.pausaAte = c.dias > 0 ? meiaNoite(new Date(), Math.min(14, c.dias)) : null;
+    } else if (c.acao === "dispensarAviso") {
+      this.avisoPluv = false;
+    } else if (c.acao === "testarAlerta" && !this.config.registro.alertas) {
+      throw new Error("Ligue o e-mail de alerta e salve antes");
     }
     return { ok: true };
   },
@@ -715,6 +721,8 @@ function abrirStatus() {
       : (s.cartaoSd.naFlash ? "sem cartão SD, gravando na memória interna" : "ok") + (s.cartaoSd.usoPct != null ? ` · ${s.cartaoSd.usoPct}% usado` : "")],
     ["Google Drive", !s.drive.ativo ? "desativado" : s.drive.erro ? `falhou: ${s.drive.erro}`
       : s.drive.ultimoEnvio ? `enviado até ${s.drive.ultimoEnvio.split("-").reverse().join("/")}` : "ligado, ainda sem envio"],
+    ["E-mail de alerta", !s.alertas?.ativo ? "desligado" : s.alertas.erro ? `falhou: ${s.alertas.erro}`
+      : s.alertas.sinalMin == null ? "ligado, esperando o primeiro sinal" : `ligado · último sinal há ${s.alertas.sinalMin} min`],
     ["Balanço hídrico", e.balancoAtivo ? "ajustando as regas" : estadoApp.config?.balancoHidrico ? "esperando um dia completo de temperatura e a latitude" : "desligado"],
     ["Relógio (RTC)", !s.rtc ? (s.horaInternet ? "sem resposta: usando a hora da internet (confira a ligação e reinicie)" : "sem resposta") : s.rtcSemBateria ? "parou numa queda de energia: troque a bateria (CR2032) e acerte a hora" : "ok"],
     ["Previsão do tempo", !s.previsao?.ativa ? "desligada (ou sem latitude e longitude)" : s.previsao.erro ? `falhou: ${s.previsao.erro}` : s.previsao.idadeMin == null ? "esperando a primeira consulta" : `atualizada há ${s.previsao.idadeMin} min`],
@@ -811,7 +819,7 @@ function desenharNumeros() {
     card("Chuva hoje", num(c.chuvaHojeMm), "mm") +
     card("Temperatura", num(c.tempC), "°C", `<p class="suave pequeno">máx ${num(c.tempMaxC, 0)}° · mín ${num(c.tempMinC, 0)}°${c.umidadePct != null ? ` · umidade ${num(c.umidadePct, 0)}%` : ""}${c.pressaoHpa != null ? ` · ${num(c.pressaoHpa, 0)} hPa` : ""}</p>`) +
     card("Chuva no mês", num(c.chuvaMesMm, 0), "mm") +
-    card("Evaporação hoje", num(c.et0HojeMm), "mm", `<p class="suave pequeno">ET0 estimada</p>`) +
+    card("Evaporação hoje", num(c.et0HojeMm), "mm", `<p class="suave pequeno">${c.et0Fonte === "internet" ? "ET0 da internet" : c.et0Fonte === "sensor" ? "ET0 pelo sensor" : "ET0 estimada"}</p>`) +
     (c.ventoMs != null ? card("Vento", num(c.ventoMs), "m/s", `<p class="suave pequeno">rajada ${num(c.rajadaMs)} m/s · ${c.ventoFonte === "anemometro" ? "anemômetro" : "previsão"}</p>`) : "");
 }
 
@@ -862,6 +870,7 @@ function desenharSetores() {
 function desenharPainel() {
   if (!estadoApp.estado || !estadoApp.config) return;
   $("#avisoBateria").classList.toggle("oculto", !estadoApp.estado.sistema?.rtcSemBateria);
+  $("#avisoPluviometro").classList.toggle("oculto", !estadoApp.estado.avisoPluviometro);
   desenharDestaque(); desenharNumeros(); desenharSetores();
 }
 
@@ -1126,6 +1135,25 @@ const campoDias = (cfg, rotulo = "Dias da semana") =>
 const grupo = (titulo, resumo, corpo, aberto = false) =>
   `<details class="grupo"${aberto ? " open" : ""}><summary><span>${titulo}<small>${resumo}</small></span></summary><div class="campos">${corpo}</div></details>`;
 
+// Taxa de aplicação (mm/h): litros por hora de cada emissor pela área que ele molha (1 L/m² = 1 mm).
+function taxaCalculada(bloco) {
+  const v = nome => Number($(`[data-calc="${nome}"]`, bloco).value);
+  const vazao = v("vazao"), area = v("entre") * v("linhas");
+  return vazao > 0 && area > 0 ? Math.round(vazao / area * 10) / 10 : null;
+}
+function mostrarTaxa(bloco) {
+  const t = taxaCalculada(bloco);
+  $("[data-calc-resultado]", bloco).textContent = t == null ? "Preencha os três para calcular." : `Taxa: ${num(t)} mm/h`;
+}
+function usarTaxa(i, bloco) {
+  const t = taxaCalculada(bloco);
+  if (t == null) return toast("Preencha a vazão e as duas distâncias");
+  if (t < 0.1 || t > 100) return toast("Taxa fora da faixa (0,1 a 100 mm/h)");
+  definir(estadoApp.rascunho, `setores.${i}.taxaMmH`, t);
+  preencherAjustes(); marcarSujo();
+  toast(`Taxa em ${num(t)} mm/h. Toque em Salvar.`);
+}
+
 function htmlSetor(i) {
   const p = `setores.${i}`;
   return `<details class="subsetor" data-setor-det="${i + 1}"><summary><span><b data-nome-setor="${i}"></b> <span class="suave pequeno" data-resumo-setor="${i}"></span></span><span class="suave">›</span></summary>
@@ -1142,6 +1170,15 @@ function htmlSetor(i) {
     <p class="ajuda" style="margin-top:-8px">Nas regas da agenda, o setor só começa dentro da janela; fora dela, é pulado. Ligar na mão não respeita a janela. Na aspersão, prefira a madrugada. Início depois do fim atravessa a meia-noite (22:00 a 06:00).</p>
     <details class="subsetor"><summary><span>Balanço hídrico</span><span class="suave">›</span></summary><div class="campos">
       ${campoNumero(`${p}.taxaMmH`, "Taxa de aplicação", "mm/h", 'min="0.1" max="100" step="0.1"', "Medida no campo: método dos copos (aspersão) ou vazão dos gotejadores (gotejo).")}
+      <details class="subsetor calc-taxa"><summary><span>Calcular pela vazão</span><span class="suave">›</span></summary><div class="campos">
+        <div class="campo"><label>Vazão de cada aspersor ou gotejador</label><div class="unidade"><input type="number" data-calc="vazao" inputmode="decimal" min="0" step="any" placeholder="60"><span>L/h</span></div></div>
+        <div class="duas">
+          <div class="campo"><label>Entre eles</label><div class="unidade"><input type="number" data-calc="entre" inputmode="decimal" min="0" step="any" placeholder="3"><span>m</span></div></div>
+          <div class="campo"><label>Entre linhas</label><div class="unidade"><input type="number" data-calc="linhas" inputmode="decimal" min="0" step="any" placeholder="3"><span>m</span></div></div>
+        </div>
+        <p class="ajuda" data-calc-resultado>Preencha os três para calcular.</p>
+        <button type="button" class="chip" data-usar-taxa="${i}">Usar este valor</button>
+      </div></details>
       ${campoNumero(`${p}.eficienciaPct`, "Eficiência", "%", 'min="10" max="100" step="1"')}
       ${campoNumero(`${p}.kc`, "Coeficiente da cultura (Kc)", "", 'min="0.1" max="2" step="0.05"', "Cacau adulto: comece em 1,0.")}
       ${campoNumero(`${p}.deficitMinMm`, "Déficit mínimo para regar", "mm", 'min="0" max="100" step="0.5"')}
@@ -1181,6 +1218,9 @@ function htmlAjustes() {
     grupo("Setores", "nomes e parâmetros", Array.from({ length: 8 }, (_, i) => htmlSetor(i)).join("")),
     grupo("Ajuste pelo clima", "balanço hídrico e chuva", `
       ${campoInterruptor("balancoHidrico", "Ajustar o tempo pelo balanço hídrico", "Encurta ou pula a rega quando o solo ainda tem água. Nunca passa do tempo do programa.")}
+      <div class="campo"><label>Evaporação (ET0) usada no balanço</label><select data-cfg="estacao.et0">
+        <option value="internet">Da internet (Open-Meteo)</option><option value="sensor">Do sensor da caixa (temperatura)</option></select>
+        <p class="ajuda">Pela internet precisa da latitude e da longitude em Estação meteorológica; no dia sem internet, vale o sensor. Volte para o sensor quando ele estiver do lado de fora, com abrigo.</p></div>
       ${campoInterruptor("adiarPorChuva", "Adiar a rega depois de chuva")}
       ${campoNumero("chuvaAdiarMm", "Chuva que adia a rega", "mm em 24 h", 'min="0" max="100" step="0.5"')}
       <div class="campo"><button class="chip" id="btnSoloCheio" type="button">Solo cheio</button><p class="ajuda">Põe a água no solo de todos os setores em 100 % e a conta recomeça dali. Use na instalação ou depois de uma chuva que o pluviômetro não mediu.</p></div>`),
@@ -1238,7 +1278,9 @@ function htmlAjustes() {
       ${campoInterruptor("registro.drive", "Enviar ao Google Drive")}
       ${campoTexto("registro.driveUrl", "Endereço do Apps Script", "text", "", 'placeholder="https://script.google.com/macros/s/…/exec"')}
       ${campoNumero("registro.envioHoras", "Enviar a cada", "horas", 'min="0.1" max="168" step="0.1"', "0,1 hora são 6 minutos. Manda os dias já encerrados; com menos de 24 h, cada envio leva também o dia de hoje até a hora.")}
-      <div class="campo"><button class="chip" id="btnEnviarDrive" type="button">Enviar agora</button><p class="ajuda">Salve antes. Envia também o registro de hoje até o momento. O resultado aparece nos eventos.</p></div>`),
+      <div class="campo"><button class="chip" id="btnEnviarDrive" type="button">Enviar agora</button><p class="ajuda">Salve antes. Envia também o registro de hoje até o momento. O resultado aparece nos eventos.</p></div>
+      ${campoInterruptor("registro.alertas", "E-mail de alerta", "Avisa quando uma rega não acontece ou o controlador fica sem dar sinal. Usa o mesmo endereço, depois de atualizar o script (docs/drive.md).")}
+      <div class="campo"><button class="chip" id="btnTestarAlerta" type="button">Mandar e-mail de teste</button><p class="ajuda">Salve antes. O resultado aparece no seu e-mail e em "Tudo certo", no topo.</p></div>`),
     grupo("Display e encoder", "interface na caixa", `
       ${campoNumero("display.luzSegundos", "Tela apaga depois de", "s", 'min="0" max="600" step="5"', "0 deixa sempre acesa. O primeiro toque no botão só acende a tela. No ST7920, a luz de fundo fica acesa até ganhar um pino próprio.")}
       ${campoInterruptor("display.logoEmRepouso", "Em repouso, mostrar o logo e a hora", "Desligado, a tela fica em branco (com a luz de fundo acesa).")}
@@ -1335,6 +1377,7 @@ function ligarAjustes(raiz) {
       if (el.dataset.cfg.endsWith(".nome") || el.dataset.cfg.endsWith(".duracaoMin")) preencherResumoSetores();
       if (el.dataset.cfg.startsWith("programas.") || el.dataset.cfg.endsWith(".nome")) resumirProgramas();
     }
+    if (el.dataset.calc) mostrarTaxa(el.closest(".calc-taxa"));
     marcarSujo();
   });
   raiz.addEventListener("change", ev => { if (ev.target.dataset.cfg?.endsWith(".ativo")) preencherAjustes(); });
@@ -1343,6 +1386,7 @@ function ligarAjustes(raiz) {
     const seg = b.closest("[data-seg]"), dias = b.closest("[data-dias]");
     if (seg) { definir(estadoApp.rascunho, seg.dataset.seg, b.dataset.valor); preencherAjustes(); marcarSujo(); }
     else if (dias) { const arr = obter(estadoApp.rascunho, dias.dataset.dias); arr[b.dataset.i] = arr[b.dataset.i] ? 0 : 1; preencherAjustes(); marcarSujo(); }
+    else if (b.dataset.usarTaxa !== undefined) usarTaxa(Number(b.dataset.usarTaxa), b.closest(".calc-taxa"));
     else if (b.id === "btnPausar") { const dias = Math.max(0, Math.min(14, Number($("#diasPausa").value) || 0)); enviar({ acao: "chuva", dias }, dias ? "Regas em pausa" : "Pausa cancelada").then(preencherSeAjustes); }
     else if (b.id === "btnAcertarHora") enviar({ acao: "acertarHora", hora: new Date().toLocaleString("sv").replace(" ", "T") }, "Hora acertada");
     else if (b.id === "btnExportar") exportarAjustes();
@@ -1398,6 +1442,7 @@ function validarRascunho() {
     for (const [st, s] of r.setores.entries())
       if ((p.minutos[st] || 0) > s.tempoMaxMin) return `Programa ${LETRAS[i]}: ${s.nome} passa do tempo máximo do setor (${s.tempoMaxMin} min).`;
   if (r.registro.drive && !/^https:\/\//.test(r.registro.driveUrl)) return "Informe o endereço do Apps Script para usar o Drive.";
+  if (r.registro.alertas && !/^https:\/\//.test(r.registro.driveUrl)) return "Informe o endereço do Apps Script para usar o e-mail de alerta.";
   const ns = $("#novaSenha").value; if (ns && ns.length < 6) return "A nova senha precisa de 6 caracteres ou mais.";
   return null;
 }
@@ -1466,6 +1511,8 @@ document.addEventListener("click", ev => {
   else if (b.id === "btnSalvar") salvar();
   else if (b.id === "btnSoloCheio") { if (exigirLogin() && confirm("Pôr a água no solo de todos os setores em 100 %?")) enviar({ acao: "soloCheio" }, "Solo cheio: o balanço recomeçou."); }
   else if (b.id === "btnEnviarDrive") { if (exigirLogin()) enviar({ acao: "enviarDrive" }, "Envio pedido. Veja os eventos."); }
+  else if (b.id === "btnTestarAlerta") { if (exigirLogin()) enviar({ acao: "testarAlerta" }, "Teste pedido. Confira seu e-mail."); }
+  else if (b.id === "btnAvisoPluv") { if (exigirLogin()) enviar({ acao: "dispensarAviso" }); }
   else if (b.id === "btnDescartar") { estadoApp.sujo = false; estadoApp.rascunho = structuredClone(estadoApp.config); $("#novaSenha").value = ""; preencherAjustes(); $("#barraSalvar").classList.add("oculto"); }
   else if (b.dataset.passo) { const i = $("#dlgLigarMin"); i.value = Math.max(1, Math.min(Number(i.max) || 240, (Number(i.value) || 0) + Number(b.dataset.passo))); }
   else if (b.closest("#periodos")) { estadoApp.periodo = b.dataset.p; desenharHistorico(); }
