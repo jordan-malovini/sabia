@@ -52,7 +52,7 @@ A ordem importa: se a nova versão for publicada antes de autorizar o envio de e
 1. No [script.google.com](https://script.google.com), abra o projeto `SABIA`, apague o código e cole o `tools/drive/Codigo.gs` novo. Salve.
 2. No alto do editor, escolha a função `instalarAlertas` e clique em **Executar**. Autorize o que o Google pedir. Deve chegar o e-mail "SABIA: alertas instalados" (olhe também no spam).
 3. Clique em **Implantar → Gerenciar implantações**, no lápis, em "Versão" escolha **Nova versão** e clique em **Implantar**. O endereço continua o mesmo.
-4. Na página do SABIÁ, em **Ajustes → Registro**, ligue "E-mail de alerta" e salve.
+4. Na página do SABIÁ, em **Ajustes → Registro e nuvem**, ligue "E-mail de alerta" e salve.
 5. Toque em **Mandar e-mail de teste**.
 
 Para mandar para outro e-mail, preencha `EMAIL_DESTINO` no começo do script (e publique uma nova versão). São no máximo 12 alertas por dia.
