@@ -392,7 +392,7 @@ function configPadrao() {
       { ativo: false, inicios: [null, null, null, null], modo: "semana", dias: [1, 1, 1, 1, 1, 1, 1], intervaloDias: 2, inicioIntervalo: null,
         minutos: [0, 0, 0, 0, 0, 0, 0, 0], ajustePct: 100 },
     ],
-    retomada: { ativa: true, esperaMin: 10, limiteMin: 120 },
+    retomada: { ativa: true, esperaMin: 10, limiteMin: 120, recuperar: true, recuperarMin: 180 },
     balancoHidrico: true, adiarPorChuva: true, chuvaAdiarMm: 5,
     bomba: { usar: true, atrasoLigarS: 2, atrasoFecharS: 1, sobreposicaoS: 2, pausaEntreSetoresS: 3 },
     setores,
@@ -753,6 +753,17 @@ function desenharDestaque() {
         <div class="acoes" style="margin-top:10px">
           <button class="btn${bloq}" data-acao="retomar">Retomar agora</button>
           <button class="btn contorno${bloq}" data-acao="cancelarRetomada">Cancelar</button>
+        </div></div>`;
+      return;
+    }
+    if (e.recuperacao) {
+      // O horário passou com a energia fora: a rega começa atrasada, depois da espera.
+      const x = e.recuperacao;
+      el.innerHTML = `<div class="info"><p class="suave pequeno">A energia voltou</p>
+        <p style="font-size:20px;font-weight:600;margin-top:2px">A rega das ${esc(x.hora)} começa ${x.faltaMin > 0 ? `em ${x.faltaMin} min` : "em instantes"}</p>
+        <div class="acoes" style="margin-top:10px">
+          <button class="btn${bloq}" data-acao="recuperar">Começar agora</button>
+          <button class="btn contorno${bloq}" data-acao="cancelarRecuperacao">Cancelar</button>
         </div></div>`;
       return;
     }
@@ -1169,14 +1180,16 @@ function htmlAjustes() {
         <p class="ajuda" id="textoPausa">Nenhum programa começa durante a pausa. Ela termina sozinha. Use 0 para cancelar.</p></div>`, true),
     grupo("Setores", "nomes e parâmetros", Array.from({ length: 8 }, (_, i) => htmlSetor(i)).join("")),
     grupo("Ajuste pelo clima", "balanço hídrico e chuva", `
-      ${campoInterruptor("balancoHidrico", "Ajustar o tempo pelo balanço hídrico", "Rega mais quando a evaporação está alta e menos quando há água no solo.")}
+      ${campoInterruptor("balancoHidrico", "Ajustar o tempo pelo balanço hídrico", "Encurta ou pula a rega quando o solo ainda tem água. Nunca passa do tempo do programa.")}
       ${campoInterruptor("adiarPorChuva", "Adiar a rega depois de chuva")}
       ${campoNumero("chuvaAdiarMm", "Chuva que adia a rega", "mm em 24 h", 'min="0" max="100" step="0.5"')}
       <div class="campo"><button class="chip" id="btnSoloCheio" type="button">Solo cheio</button><p class="ajuda">Põe a água no solo de todos os setores em 100 % e a conta recomeça dali. Use na instalação ou depois de uma chuva que o pluviômetro não mediu.</p></div>`),
-    grupo("Queda de energia", "retomar a rega", `
+    grupo("Queda de energia", "retomar e recuperar a rega", `
       ${campoInterruptor("retomada.ativa", "Retomar a rega quando a energia voltar", "O controlador guarda o setor, o tempo que falta e a fila.")}
       ${campoNumero("retomada.esperaMin", "Esperar antes de retomar", "min", 'min="1" max="60" step="1"', "Tudo fica desligado nesse tempo, para a rede estabilizar e a bomba não ligar e desligar.")}
-      ${campoNumero("retomada.limiteMin", "Não retomar se a energia ficou fora por mais de", "min", 'min="10" max="720" step="10"', "Evita regar fora de hora por causa de uma queda antiga.")}`),
+      ${campoNumero("retomada.limiteMin", "Não retomar se a energia ficou fora por mais de", "min", 'min="10" max="720" step="10"', "Evita regar fora de hora por causa de uma queda antiga.")}
+      ${campoInterruptor("retomada.recuperar", "Fazer a rega que a queda impediu", "Se o horário passar com a energia fora, o programa começa quando ela voltar, depois da mesma espera.")}
+      ${campoNumero("retomada.recuperarMin", "Só se a energia voltar até quanto depois do horário", "min", 'min="10" max="720" step="10"', "180 min são 3 horas. Evita regar no calor do dia.")}`),
     grupo("Bomba e sequência", "tempos de segurança", `
       ${campoInterruptor("bomba.usar", "Usar bomba", "Desligue se a água vem por gravidade ou da rede.")}
       ${campoNumero("bomba.atrasoLigarS", "Bomba liga depois de a válvula abrir", "s", 'min="0" max="30" step="1"')}
@@ -1438,6 +1451,8 @@ document.addEventListener("click", ev => {
   else if (b.dataset.tirar) { const n = Number(b.dataset.tirar); if (exigirLogin()) enviar({ acao: "parar", setor: n }, `${nomeSetor(n)} saiu da fila`); }
   else if (b.dataset.acao === "retomar") { if (exigirLogin()) enviar({ acao: "retomar" }, "Retomando a rega"); }
   else if (b.dataset.acao === "cancelarRetomada") { if (exigirLogin()) enviar({ acao: "cancelarRetomada" }, "Retomada cancelada"); }
+  else if (b.dataset.acao === "recuperar") { if (exigirLogin()) enviar({ acao: "recuperar" }, "Começando a rega"); }
+  else if (b.dataset.acao === "cancelarRecuperacao") { if (exigirLogin()) enviar({ acao: "cancelarRecuperacao" }, "Rega atrasada cancelada"); }
   else if (b.dataset.acao === "pular") { if (exigirLogin()) enviar({ acao: "pular" }, "Pulando setor"); }
   else if (b.dataset.acao === "pararTudo") { if (exigirLogin()) confirmar("Parar tudo?", "O setor atual fecha e a fila é esvaziada. A agenda continua valendo para as próximas regas.", "Parar tudo", () => enviar({ acao: "pararTudo" }, "Parando tudo")); }
   else if (b.dataset.configSetor) { location.hash = "ajustes"; setTimeout(() => { const g = $$("details.grupo")[1]; g.open = true; const d = $(`[data-setor-det="${b.dataset.configSetor}"]`); d.open = true; d.scrollIntoView({ block: "start" }); }, 50); }

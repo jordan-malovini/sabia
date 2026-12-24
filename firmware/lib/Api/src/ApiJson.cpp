@@ -184,6 +184,8 @@ void configPadrao(JsonDocument& doc) {
   retomada["ativa"] = true;
   retomada["esperaMin"] = 10;
   retomada["limiteMin"] = 120;
+  retomada["recuperar"] = true;
+  retomada["recuperarMin"] = 180;
 
   JsonObject bomba = doc["bomba"].to<JsonObject>();
   bomba["usar"] = true;
@@ -334,6 +336,9 @@ const char* validarConfig(JsonVariantConst c) {
   if (!retomada["ativa"].is<bool>()) return "Queda de energia: falta dizer se a retomada está ligada";
   if (!inteiro(retomada["esperaMin"], 1, 60, n)) return "Queda de energia: espera fora da faixa (1 a 60 min)";
   if (!inteiro(retomada["limiteMin"], 10, 720, n)) return "Queda de energia: limite fora da faixa (10 a 720 min)";
+  if (!retomada["recuperar"].isNull() && !retomada["recuperar"].is<bool>()) return "Queda de energia: falta dizer se faz a rega perdida";
+  if (!retomada["recuperarMin"].isNull() && !inteiro(retomada["recuperarMin"], 10, 720, n))
+    return "Queda de energia: prazo da rega perdida fora da faixa (10 a 720 min)";
 
   JsonVariantConst rede = c["rede"];
   if (!texto(rede["wifiNome"], 0, 32)) return "Rede: nome do Wi-Fi longo demais";
@@ -442,6 +447,8 @@ void lerAjustes(JsonVariantConst c, Ajustes& a) {
   a.retomada.ativa = retomada["ativa"] | true;
   a.retomada.esperaS = (retomada["esperaMin"] | 10UL) * 60UL;
   a.retomada.limiteMin = retomada["limiteMin"] | 120UL;
+  a.retomada.recuperar = retomada["recuperar"] | true;
+  a.retomada.recuperarMin = retomada["recuperarMin"] | 180UL;
 
   a.sessaoMin = c["seguranca"]["sessaoMin"] | 30;
   a.mmPorBasculada = c["estacao"]["mmPorBasculada"] | 0.2f;
@@ -549,6 +556,18 @@ void regaParaJson(JsonObject o, const Controlador& c, const Agenda& a, bool temH
   }
   o["pausaChuvaDias"] = temHora ? a.diasSuspensos(agora) : 0;
   o["pausaVoltaEmDias"] = temHora ? a.diasAteVoltar(agora) : 0;
+
+  // Rega cujo horário passou com a energia fora, esperando para começar.
+  if (temHora && a.devendo() != 0) {
+    JsonObject r = o["recuperacao"].to<JsonObject>();
+    uint32_t inicio = a.devendoDesdeMin() % 1440UL;
+    char hora[8];
+    snprintf(hora, sizeof(hora), "%02u:%02u", static_cast<unsigned>(inicio / 60), static_cast<unsigned>(inicio % 60));
+    r["hora"] = hora;  // char[]: o ArduinoJson copia o texto
+    r["faltaMin"] = a.faltaParaRecuperarMin(agora);
+  } else {
+    o["recuperacao"] = static_cast<const char*>(nullptr);
+  }
 }
 
 // ---------------------------------------------------------------------------

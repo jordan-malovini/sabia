@@ -621,7 +621,9 @@ static const char* executarComando(JsonVariantConst c) {
   if (strcmp(acao, "ciclo") == 0) {
     uint32_t duracoes[NUM_SETORES];
     for (uint8_t i = 0; i < NUM_SETORES; i++) duracoes[i] = ajustes.duracaoPadraoMin[i] * 60UL;
-    return controlador.iniciarCiclo(duracoes) > 0 ? nullptr : "Nenhum setor entrou na fila";
+    if (controlador.iniciarCiclo(duracoes) == 0) return "Nenhum setor entrou na fila";
+    agenda.cancelarPerdidos();  // o ciclo já rega tudo
+    return nullptr;
   }
   if (strcmp(acao, "programa") == 0) {
     long programa = c["programa"] | -1L;
@@ -662,6 +664,16 @@ static const char* executarComando(JsonVariantConst c) {
     if (!retomada.aguardando()) return "Não há rega esperando para retomar";
     if (acao[0] == 'r') retomada.retomarAgora();
     else retomada.cancelar();
+    return nullptr;
+  }
+  if (strcmp(acao, "recuperar") == 0 || strcmp(acao, "cancelarRecuperacao") == 0) {
+    if (agenda.devendo() == 0) return "Não há rega atrasada esperando";
+    if (acao[0] == 'r') {
+      agenda.recuperarAgora();
+    } else {
+      agenda.cancelarPerdidos();
+      registrarEvento("Rega atrasada cancelada pela pagina");
+    }
     return nullptr;
   }
   if (strcmp(acao, "reiniciar") == 0) {

@@ -331,6 +331,29 @@ void test_mesclar_completa_config_antiga() {
   TEST_ASSERT_EQUAL(1, padrao["setores"].size());                   // listas são trocadas inteiras
   TEST_ASSERT_EQUAL(1, padrao["extra"].as<int>());
   TEST_ASSERT_TRUE(padrao["retomada"]["ativa"].as<bool>());
+  TEST_ASSERT_TRUE(padrao["retomada"]["recuperar"].as<bool>());  // ajuste novo: vem do padrão
+  TEST_ASSERT_EQUAL(180, padrao["retomada"]["recuperarMin"].as<int>());
+}
+
+void test_rega_atrasada_no_estado() {
+  SaidasMudas saidas;
+  Controlador c(saidas);
+  c.iniciar();
+  Agenda agenda(c);
+  Programa& p = agenda.programa(0);
+  p.ativo = true;
+  p.inicios[0] = 5 * 60 + 50;
+  p.minutosSetor[0] = 10;
+  Momento volta;
+  volta.ano = 2026; volta.mes = 12; volta.dia = 22; volta.hora = 7; volta.minuto = 30;
+
+  JsonDocument doc;
+  regaParaJson(doc.to<JsonObject>(), c, agenda, true, volta);
+  TEST_ASSERT_TRUE(doc["recuperacao"].isNull());
+  agenda.anotarPerdidos(minutoAbsoluto(volta) - 120, volta, 180, 10);
+  regaParaJson(doc.to<JsonObject>(), c, agenda, true, volta);
+  TEST_ASSERT_EQUAL_STRING("05:50", doc["recuperacao"]["hora"].as<const char*>());
+  TEST_ASSERT_EQUAL(10, doc["recuperacao"]["faltaMin"].as<int>());
 }
 
 void test_estado_da_rega() {
@@ -534,6 +557,7 @@ int main() {
   RUN_TEST(test_ler_vento_e_previsao);
   RUN_TEST(test_mesclar_completa_config_antiga);
   RUN_TEST(test_estado_da_rega);
+  RUN_TEST(test_rega_atrasada_no_estado);
   RUN_TEST(test_fila_inclui_o_setor_que_esta_entrando);
   RUN_TEST(test_historico_de_hoje);
   RUN_TEST(test_historico_de_hoje_em_10_min);

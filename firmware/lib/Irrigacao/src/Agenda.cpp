@@ -72,7 +72,7 @@ uint32_t Agenda::duracaoTotalS(uint8_t i) const {
   return total;
 }
 
-void Agenda::tick(const Momento& agora) {
+bool Agenda::tick(const Momento& agora, bool segurarPerdidos) {
   uint32_t m = minutoAbsoluto(agora);
   if (!iniciada_) {
     iniciada_ = true;
@@ -84,6 +84,70 @@ void Agenda::tick(const Momento& agora) {
   for (uint32_t t = ultimoMinuto_ + 1; t <= m; t++) verificarMinuto(t);
   ultimoMinuto_ = m;
   liberarPendente();
+
+  // A rega perdida na queda começa depois da espera, sem nada regando nem na fila.
+  if (devendo_ == 0 || segurarPerdidos || m < recuperarEmMin_) return false;
+  if (nPendentes_ != 0 || controlador_.estado() != Estado::Ocioso || controlador_.tamanhoFila() != 0) return false;
+  uint8_t mascara = 0;
+  for (uint8_t i = 0; i < NUM_PROGRAMAS; i++) {  // o programa pode ter sido desligado na espera
+    if ((devendo_ & (1 << i)) && programas_[i].ativo && duracaoTotalS(i) > 0) mascara |= static_cast<uint8_t>(1 << i);
+  }
+  devendo_ = 0;
+  if (mascara == 0) return false;
+  if (decisor_ != nullptr && decisor_->adiarInicio()) {  // choveu ou vai chover
+    adiadosPeloClima_++;
+    return false;
+  }
+  for (uint8_t i = 0; i < NUM_PROGRAMAS; i++) {
+    if (mascara & (1 << i)) empilhar(i, false);
+  }
+  liberarPendente();
+  return true;
+}
+
+Perdidos Agenda::anotarPerdidos(uint32_t vistoMin, const Momento& agora, uint32_t limiteMin, uint32_t esperaMin,
+                                uint8_t devendo, uint32_t devendoDesdeMin) {
+  Perdidos r;
+  uint32_t m = minutoAbsoluto(agora);
+  uint32_t desdeFazer = 0, desdeTarde = 0;
+  auto anotar = [&](uint8_t i, uint32_t inicio) {
+    if (!programas_[i].ativo || duracaoTotalS(i) == 0) return;
+    if (inicio / 1440UL < suspensoAteDia_) return;  // estava em pausa por chuva
+    bool noPrazo = m - inicio <= limiteMin;
+    (noPrazo ? r.fazer : r.tarde) |= static_cast<uint8_t>(1 << i);
+    uint32_t& desde = noPrazo ? desdeFazer : desdeTarde;
+    if (desde == 0 || inicio < desde) desde = inicio;
+  };
+  // O que já esperava antes de a placa desligar de novo.
+  for (uint8_t i = 0; i < NUM_PROGRAMAS; i++) {
+    if ((devendo & (1 << i)) && devendoDesdeMin <= m) anotar(i, devendoDesdeMin);
+  }
+  // O que passou enquanto a placa estava desligada, olhando no máximo um dia para trás.
+  if (vistoMin != 0 && vistoMin < m) {
+    uint32_t de = m - vistoMin > 1440UL ? m - 1440UL : vistoMin;
+    for (uint32_t dia = de / 1440UL; dia <= m / 1440UL; dia++) {
+      for (uint8_t i = 0; i < NUM_PROGRAMAS; i++) {
+        if (!diaPermitido(programas_[i], dia)) continue;
+        for (uint8_t k = 0; k < INICIOS_POR_PROGRAMA; k++) {
+          if (programas_[i].inicios[k] >= 1440) continue;
+          uint32_t inicio = dia * 1440UL + programas_[i].inicios[k];
+          if (inicio > de && inicio <= m) anotar(i, inicio);
+        }
+      }
+    }
+  }
+  r.tarde &= static_cast<uint8_t>(~r.fazer);
+  r.horaFazer = static_cast<uint16_t>(desdeFazer % 1440UL);
+  r.horaTarde = static_cast<uint16_t>(desdeTarde % 1440UL);
+  devendo_ = r.fazer;
+  devendoDesdeMin_ = desdeFazer;
+  recuperarEmMin_ = m + esperaMin;
+  return r;
+}
+
+uint32_t Agenda::faltaParaRecuperarMin(const Momento& agora) const {
+  uint32_t m = minutoAbsoluto(agora);
+  return devendo_ != 0 && recuperarEmMin_ > m ? recuperarEmMin_ - m : 0;
 }
 
 void Agenda::verificarMinuto(uint32_t minutoAbs) {
@@ -104,6 +168,8 @@ void Agenda::verificarMinuto(uint32_t minutoAbs) {
 
 void Agenda::empilhar(uint8_t i, bool manual) {
   if (nPendentes_ < MAX_PENDENTES) pendentes_[nPendentes_++] = static_cast<uint8_t>(i | (manual ? 0x80 : 0));
+  // O programa vai regar (no horário ou na mão): a rega atrasada dele não se repete.
+  devendo_ &= static_cast<uint8_t>(~(1 << i));
 }
 
 void Agenda::liberarPendente() {
@@ -148,7 +214,7 @@ void Agenda::suspender(uint8_t dias, const Momento& agora) {
   // Ligada depois da última rega do dia, a pausa conta a partir de amanhã.
   uint32_t primeiro = temInicioMaisTarde(agora) ? hoje : hoje + 1;
   suspensoAteDia_ = dias == 0 ? 0 : primeiro + dias;
-  if (dias > 0) nPendentes_ = 0;
+  if (dias > 0) cancelarPendentes();
 }
 
 uint8_t Agenda::diasSuspensos(const Momento& agora) const {

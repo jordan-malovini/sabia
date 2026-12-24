@@ -48,6 +48,7 @@ void configAplicar(JsonVariantConst cfg) {
   ajustes = novos;
   controlador.definirConfig(novos.controlador);
   retomada.definirConfig(novos.retomada);
+  if (!novos.retomada.recuperar) agenda.cancelarPerdidos();
   balancoAplicarAjustes();
   interfaceOpcoes(novos.luzSegundos, novos.travarComandos, novos.girarTela, novos.logoEmRepouso);
   previsaoAtualizarJa();

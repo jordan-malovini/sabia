@@ -38,6 +38,8 @@ struct ConfigRetomada {
   bool ativa = true;
   uint32_t esperaS = 600;       // tempo com tudo desligado antes de retomar
   uint32_t limiteMin = 120;     // energia fora por mais que isso: não retoma
+  bool recuperar = true;        // faz a rega cujo horário passou com a energia fora
+  uint32_t recuperarMin = 180;  // só se a energia voltar até isso depois do horário
 };
 
 enum class EstadoRetomada : uint8_t {

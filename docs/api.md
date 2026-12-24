@@ -47,6 +47,7 @@ Se `/api/estado` não responder, a página entra em **modo demonstração** e si
   "proximaRega": { "programa": "B", "hora": "20:00", "quando": "hoje" },
   "pausaChuvaDias": 0,
   "retomada": null,
+  "recuperacao": null,
   "adiandoPorChuva": false, "balancoAtivo": true,
   "clima": {
     "chuvaHojeMm": 4.2, "chuva24hMm": 4.2, "chuvaMesMm": 86, "tempC": 27.5,
@@ -72,6 +73,7 @@ Se `/api/estado` não responder, a página entra em **modo demonstração** e si
 - `proximaRega` é o próximo início da agenda (`null` se nenhum programa estiver ligado). `quando` vem pronto para mostrar: `hoje`, `amanhã` ou o dia da semana.
 - `pausaChuvaDias` é quantos dias faltam na pausa por chuva (0 = sem pausa).
 - `retomada` deixa de ser `null` enquanto o controlador espera para retomar uma rega depois de uma queda de energia: `{ "faltamS": 540, "setor": 3, "setores": 2, "semEnergiaMin": 4 }`.
+- `recuperacao` deixa de ser `null` quando um horário passou com a energia fora e a rega ainda vai começar: `{ "hora": "05:50", "faltaMin": 8 }` (`faltaMin` 0: esperando o que está regando terminar).
 - `setores` tem sempre 8 itens. `saldoPct` é a água no solo em relação a `estacao.capacidadeSoloMm`. Sem `proxima`, a página calcula a próxima rega de cada setor pela agenda.
 - `sistema.cartaoSd.naFlash` é `true` quando não há cartão e o registro vai para a memória interna do ESP. `ok` fica `false` se uma gravação falhar. `usoPct` só é medido na memória interna; com cartão vem `null`.
 - `sistema.drive.ultimoEnvio` é o último dia confirmado pelo Drive; `erro` traz o motivo da última falha.
@@ -87,13 +89,15 @@ Se `/api/estado` não responder, a página entra em **modo demonstração** e si
 | `ligar` | `setor`, `minutos` | Põe o setor na fila (ou liga, se nada estiver regando). `minutos` é cortado no `tempoMaxMin` do setor. |
 | `parar` | `setor` | Encerra o setor, se for o atual, ou o tira da fila. |
 | `pular` | | Encerra o setor atual e segue a fila. |
-| `pararTudo` | | Esvazia a fila, encerra o setor atual e descarta programas em espera e a retomada pendente. |
+| `pararTudo` | | Esvazia a fila, encerra o setor atual e descarta programas em espera, a retomada pendente e a rega atrasada. |
 | `programa` | `programa` (0 = A, 1 = B, 2 = C) | Põe na fila os setores do programa, com os tempos e o ajuste dele, mesmo que o programa esteja desligado ou hoje não seja dia de rega. |
 | `ciclo` | | Ciclo de teste: põe todos os setores ativos na fila, cada um com a duração padrão. |
 | `chuva` | `dias` (0 a 14) | Pausa a agenda por esse número de dias. 0 cancela a pausa. Não afeta o que for ligado na mão. |
 | `acertarHora` | `hora` (`AAAA-MM-DDTHH:MM:SS`, hora local) | Acerta o RTC pela hora do aparelho que abriu a página. |
 | `retomar` | | Durante a espera depois de uma queda de energia: retoma a rega agora. |
 | `cancelarRetomada` | | Durante a espera: desiste de retomar a rega. |
+| `recuperar` | | Com uma rega atrasada esperando (ver `recuperacao`): começa agora. |
+| `cancelarRecuperacao` | | Desiste da rega atrasada. |
 | `enviarDrive` | | Envia ao Drive o registro de hoje até o momento, sem marcar o dia como enviado. O resultado aparece nos eventos. Precisa do envio ligado e do Wi-Fi da casa. |
 | `soloCheio` | — | Põe o saldo de todos os setores na capacidade do solo e o balanço volta a valer (instalação, ou chuva que o pluviômetro não mediu). |
 | `reiniciar` | | Reinicia o ESP. A rega em andamento volta depois da espera, se a retomada estiver ligada (RF13). |
@@ -117,7 +121,7 @@ Resposta: `200 {"ok": true}`, ou `400` com o motivo em texto (por exemplo, "Esse
       "ajustePct": 100
     }
   ],
-  "retomada": { "ativa": true, "esperaMin": 10, "limiteMin": 120 },
+  "retomada": { "ativa": true, "esperaMin": 10, "limiteMin": 120, "recuperar": true, "recuperarMin": 180 },
   "bomba": { "usar": true, "atrasoLigarS": 2, "atrasoFecharS": 1, "sobreposicaoS": 2, "pausaEntreSetoresS": 3 },
   "setores": [
     {

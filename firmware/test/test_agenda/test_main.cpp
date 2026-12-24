@@ -47,6 +47,9 @@ static void programaPadrao(Agenda& a) {
   p.minutosSetor[1] = 1;
 }
 
+// Queda de energia: a placa esteve ligada até `visto` e voltou em `volta`.
+static uint32_t abs24(uint8_t hora, uint8_t minuto) { return minutoAbsoluto(em(2026, 12, 22, hora, minuto)); }
+
 void setUp() { relogioMs = 0; }
 void tearDown() {}
 
@@ -347,9 +350,120 @@ void test_pausa_a_noite_comeca_amanha() {
   TEST_ASSERT_TRUE(regando(c));   // volta no dia 12
 }
 
+void test_rega_perdida_na_queda_comeca_depois_da_espera() {
+  SaidasSimples s; Controlador c(s, configRapida()); Agenda a(c); programaPadrao(a);
+  Perdidos p = a.anotarPerdidos(abs24(5, 30), em(2026, 12, 22, 7, 30), 180, 10);
+  TEST_ASSERT_EQUAL(1, p.fazer);
+  TEST_ASSERT_EQUAL(0, p.tarde);
+  TEST_ASSERT_EQUAL(360, p.horaFazer);
+  TEST_ASSERT_FALSE(a.tick(em(2026, 12, 22, 7, 30)));
+  TEST_ASSERT_FALSE(a.tick(em(2026, 12, 22, 7, 39)));
+  TEST_ASSERT_FALSE(regando(c));
+  TEST_ASSERT_EQUAL_UINT32(1, a.faltaParaRecuperarMin(em(2026, 12, 22, 7, 39)));
+  TEST_ASSERT_TRUE(a.tick(em(2026, 12, 22, 7, 40)));
+  TEST_ASSERT_TRUE(regando(c));
+  TEST_ASSERT_EQUAL(0, a.devendo());
+  terminarRegas(c);
+  TEST_ASSERT_FALSE(a.tick(em(2026, 12, 22, 7, 41)));
+  TEST_ASSERT_FALSE(regando(c));
+}
+
+void test_rega_nao_repete_se_a_placa_estava_ligada_no_horario() {
+  SaidasSimples s; Controlador c(s, configRapida()); Agenda a(c); programaPadrao(a);
+  TEST_ASSERT_EQUAL(0, a.anotarPerdidos(abs24(6, 0), em(2026, 12, 22, 6, 5), 180, 0).fazer);
+  TEST_ASSERT_EQUAL(0, a.anotarPerdidos(0, em(2026, 12, 22, 7, 30), 180, 0).fazer);  // sem marca
+  a.tick(em(2026, 12, 22, 7, 30));
+  TEST_ASSERT_FALSE(regando(c));
+}
+
+void test_energia_que_volta_tarde_nao_rega() {
+  SaidasSimples s; Controlador c(s, configRapida()); Agenda a(c); programaPadrao(a);
+  Perdidos p = a.anotarPerdidos(abs24(5, 30), em(2026, 12, 22, 9, 1), 180, 0);
+  TEST_ASSERT_EQUAL(0, p.fazer);
+  TEST_ASSERT_EQUAL(1, p.tarde);
+  TEST_ASSERT_EQUAL(360, p.horaTarde);
+  a.tick(em(2026, 12, 22, 9, 2));
+  TEST_ASSERT_FALSE(regando(c));
+}
+
+void test_inicio_perdido_antes_da_meia_noite() {
+  SaidasSimples s; Controlador c(s, configRapida()); Agenda a(c); programaPadrao(a);
+  a.programa(0).inicios[0] = 23 * 60 + 50;
+  Perdidos p = a.anotarPerdidos(abs24(23, 40), em(2026, 12, 23, 0, 30), 180, 0);
+  TEST_ASSERT_EQUAL(1, p.fazer);
+  TEST_ASSERT_TRUE(a.tick(em(2026, 12, 23, 0, 30)));
+  TEST_ASSERT_TRUE(regando(c));
+}
+
+void test_outra_queda_durante_a_espera_nao_perde_a_rega() {
+  SaidasSimples s; Controlador c(s, configRapida()); Agenda a(c); programaPadrao(a);
+  Perdidos p = a.anotarPerdidos(abs24(7, 33), em(2026, 12, 22, 7, 50), 180, 10, 1, abs24(6, 0));
+  TEST_ASSERT_EQUAL(1, p.fazer);
+  TEST_ASSERT_EQUAL_UINT32(abs24(6, 0), a.devendoDesdeMin());
+}
+
+void test_rega_perdida_espera_a_retomada() {
+  SaidasSimples s; Controlador c(s, configRapida()); Agenda a(c); programaPadrao(a);
+  a.anotarPerdidos(abs24(5, 30), em(2026, 12, 22, 7, 30), 180, 0);
+  TEST_ASSERT_FALSE(a.tick(em(2026, 12, 22, 7, 31), true));   // retomada ainda esperando
+  c.pedir(3, 60, true);                                       // retomada devolveu o setor
+  TEST_ASSERT_FALSE(a.tick(em(2026, 12, 22, 7, 32)));         // espera terminar
+  TEST_ASSERT_EQUAL(1, a.devendo());
+  terminarRegas(c);
+  TEST_ASSERT_TRUE(a.tick(em(2026, 12, 22, 7, 33)));
+}
+
+void test_rega_perdida_some_com_inicio_na_mao_parar_ou_pausa() {
+  SaidasSimples s; Controlador c(s, configRapida()); Agenda a(c); programaPadrao(a);
+  a.anotarPerdidos(abs24(5, 30), em(2026, 12, 22, 7, 30), 180, 10);
+  TEST_ASSERT_TRUE(a.iniciarPrograma(0));
+  TEST_ASSERT_EQUAL(0, a.devendo());
+  terminarRegas(c);
+  a.anotarPerdidos(abs24(5, 30), em(2026, 12, 22, 7, 30), 180, 10);
+  a.cancelarPendentes();
+  TEST_ASSERT_EQUAL(0, a.devendo());
+  a.anotarPerdidos(abs24(5, 30), em(2026, 12, 22, 7, 30), 180, 10);
+  a.suspender(1, em(2026, 12, 22, 7, 31));
+  TEST_ASSERT_EQUAL(0, a.devendo());
+  // e um início que caiu num dia de pausa nem é anotado
+  TEST_ASSERT_EQUAL(0, a.anotarPerdidos(abs24(5, 30), em(2026, 12, 22, 7, 32), 180, 0).fazer);
+}
+
+void test_horario_normal_do_mesmo_programa_nao_repete_a_atrasada() {
+  SaidasSimples s; Controlador c(s, configRapida()); Agenda a(c); programaPadrao(a);
+  a.programa(0).inicios[1] = 8 * 60;
+  a.anotarPerdidos(abs24(5, 30), em(2026, 12, 22, 7, 55), 180, 10);
+  TEST_ASSERT_EQUAL(1, a.devendo());
+  a.tick(em(2026, 12, 22, 7, 59));
+  a.tick(em(2026, 12, 22, 8, 0));  // o horário das 08:00 chega antes do fim da espera
+  TEST_ASSERT_TRUE(regando(c));
+  TEST_ASSERT_EQUAL(0, a.devendo());
+  terminarRegas(c);
+  TEST_ASSERT_FALSE(a.tick(em(2026, 12, 22, 8, 5)));
+  TEST_ASSERT_FALSE(regando(c));
+}
+
+void test_programa_desligado_na_espera_nao_roda() {
+  SaidasSimples s; Controlador c(s, configRapida()); Agenda a(c); programaPadrao(a);
+  a.anotarPerdidos(abs24(5, 30), em(2026, 12, 22, 7, 30), 180, 10);
+  a.programa(0).ativo = false;
+  TEST_ASSERT_FALSE(a.tick(em(2026, 12, 22, 7, 45)));
+  TEST_ASSERT_FALSE(regando(c));
+  TEST_ASSERT_EQUAL(0, a.devendo());
+}
+
 int main(int, char**) {
   UNITY_BEGIN();
   RUN_TEST(test_pausa_a_noite_comeca_amanha);
+  RUN_TEST(test_rega_perdida_na_queda_comeca_depois_da_espera);
+  RUN_TEST(test_rega_nao_repete_se_a_placa_estava_ligada_no_horario);
+  RUN_TEST(test_energia_que_volta_tarde_nao_rega);
+  RUN_TEST(test_inicio_perdido_antes_da_meia_noite);
+  RUN_TEST(test_outra_queda_durante_a_espera_nao_perde_a_rega);
+  RUN_TEST(test_rega_perdida_espera_a_retomada);
+  RUN_TEST(test_rega_perdida_some_com_inicio_na_mao_parar_ou_pausa);
+  RUN_TEST(test_horario_normal_do_mesmo_programa_nao_repete_a_atrasada);
+  RUN_TEST(test_programa_desligado_na_espera_nao_roda);
   RUN_TEST(test_calendario);
   RUN_TEST(test_dispara_no_horario);
   RUN_TEST(test_rega_todos_os_dias_no_mesmo_horario);

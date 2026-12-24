@@ -32,7 +32,7 @@ O projeto substitui um controlador antigo que só trabalhava em ciclo e exigia i
 
 1. O controle nunca depende da rede.
 2. Um setor regando por vez, com a bomba ligada do começo ao fim da fila.
-3. Na dúvida, desligado: as saídas ficam desligadas desde o boot, depois de uma queda de energia a rega só é retomada após 10 min de espera, e o watchdog reinicia o sistema se o firmware travar.
+3. Na dúvida, desligado: as saídas ficam desligadas desde o boot, depois de uma queda de energia a rega só é retomada (ou a que foi perdida, começada) após 10 min de espera, e o watchdog reinicia o sistema se o firmware travar.
 
 ## Estado atual
 
