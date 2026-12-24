@@ -94,6 +94,7 @@ static RTC_DS3231 rtc;
 #endif
 static bool temRtc = false;
 static bool rtcPerdeuHora = false;
+static bool relerRelogio = false;  // o RTC foi acertado: a leitura guardada está velha
 static bool horaPelaInternet = false;  // sem RTC, usando a hora da internet  // o RTC parou sem energia: bateria fraca ou faltando
 
 // Pluviômetro: cada basculada fecha o reed e gera um pulso.
@@ -120,7 +121,7 @@ DadosTela sabia::lerDados() {
   // O relógio é lido no máximo 4 vezes por segundo, para não ocupar o I2C.
   static DadosTela d;
   static uint32_t ultimaLeituraMs = 0;
-  bool lerRelogio = !d.temHora || millis() - ultimaLeituraMs >= 250;
+  bool lerRelogio = relerRelogio || !d.temHora || millis() - ultimaLeituraMs >= 250;
   bool leu = false;
   uint16_t ano = 0;
   uint8_t mes = 0, dia = 0, hora = 0, minuto = 0, segundo = 0;
@@ -146,6 +147,7 @@ DadosTela sabia::lerDados() {
   }
   if (leu) {
     ultimaLeituraMs = millis();
+    relerRelogio = false;
     d.temHora = true;
     d.hora = hora;
     d.minuto = minuto;
@@ -175,6 +177,7 @@ bool sabia::horaDaInternet() { return horaPelaInternet; }
 bool sabia::acertarRelogio(uint16_t ano, uint8_t mes, uint8_t dia, uint8_t hora, uint8_t minuto, uint8_t segundo) {
   if (!temRtc || ano < 2024 || ano > 2099 || mes < 1 || mes > 12 || dia < 1 || dia > 31 || hora > 23 || minuto > 59 || segundo > 59) return false;
   rtc.adjust(DateTime(ano, mes, dia, hora, minuto, segundo));  // também apaga o aviso de parada do RTC
+  relerRelogio = true;
   rtcPerdeuHora = false;
   return true;
 }
@@ -385,6 +388,61 @@ static void salvarPontoSePreciso() {
   ultimoPontoMs = millis();
 }
 
+// ---------------------------------------------------------------------------
+// Agenda no loop, com a marca do último minuto ligado. É ela que permite fazer
+// depois a rega cujo horário passou com a energia fora.
+// ---------------------------------------------------------------------------
+static uint32_t vistoMin = 0, desdeGravado = 0;
+static uint8_t devendoGravado = 0;
+static bool perdidosVerificados = false;
+
+static void carregarMarca() {
+  vistoMin = memoria.getULong("visto", 0);
+  devendoGravado = memoria.getUChar("devendo", 0);
+  desdeGravado = memoria.getULong("devDesde", 0);
+}
+
+static void verificarPerdidos(const DadosTela& d) {
+  perdidosVerificados = true;
+  const ConfigRetomada& config = retomada.config();
+  if (!config.recuperar) return;
+  Perdidos p = agenda.anotarPerdidos(vistoMin, d.agora, config.recuperarMin, config.esperaS / 60UL, devendoGravado, desdeGravado);
+  char texto[TAMANHO_EVENTO];
+  if (p.tarde != 0) {
+    snprintf(texto, sizeof(texto), "Rega das %02u:%02u nao feita: energia voltou tarde", p.horaTarde / 60, p.horaTarde % 60);
+    registrarEvento(texto);
+  }
+  if (p.fazer != 0) {
+    snprintf(texto, sizeof(texto), "Rega das %02u:%02u perdida na queda: comeca em %lu min", p.horaFazer / 60, p.horaFazer % 60,
+             static_cast<unsigned long>(config.esperaS / 60UL));
+    registrarEvento(texto);
+  }
+}
+
+static void rodarAgenda(const DadosTela& d) {
+  bool horaCerta = !rtcPerdeuHora;  // com o relógio parado sem energia, a data não vale
+  if (horaCerta && !perdidosVerificados) verificarPerdidos(d);
+  unsigned long inicio = agenda.devendoDesdeMin() % 1440UL;
+  if (agenda.tick(d.agora, retomada.aguardando())) {
+    char texto[TAMANHO_EVENTO];
+    snprintf(texto, sizeof(texto), "Rega das %02lu:%02lu comecando agora, com atraso", inicio / 60, inicio % 60);
+    registrarEvento(texto);
+  }
+  if (!horaCerta) return;
+  if (agenda.devendo() != devendoGravado || agenda.devendoDesdeMin() != desdeGravado) {
+    devendoGravado = agenda.devendo();
+    desdeGravado = agenda.devendoDesdeMin();
+    memoria.putULong("devDesde", desdeGravado);
+    memoria.putUChar("devendo", devendoGravado);
+  }
+  // Grava uma vez por minuto. O relógio acertado alguns minutos para trás não puxa a marca.
+  uint32_t m = minutoAbsoluto(d.agora);
+  if (m > vistoMin || vistoMin > m + 60) {
+    vistoMin = m;
+    memoria.putULong("visto", m);
+  }
+}
+
 static void carregarPonto() {
   if (memoria.getBytesLength("ponto") != sizeof(PontoSalvo)) return;
   memoria.getBytes("ponto", &ultimoPonto, sizeof(ultimoPonto));
@@ -560,12 +618,18 @@ static void tratarComando(const String& linha) {
     case 'c': {
       uint32_t duracoes[NUM_SETORES];
       for (auto& d : duracoes) d = a;
-      Serial.printf("Ciclo: %u setores na fila\r\n", controlador.iniciarCiclo(duracoes));
+      uint8_t naFila = controlador.iniciarCiclo(duracoes);
+      if (naFila > 0) agenda.cancelarPerdidos();  // o ciclo já rega tudo
+      Serial.printf("Ciclo: %u setores na fila\r\n", naFila);
       break;
     }
     case 'p': controlador.pular(); Serial.print("Pulando setor\r\n"); break;
     case 'x': Serial.print(controlador.parar(a) ? "Setor parado\r\n" : "Setor nao encontrado\r\n"); break;
-    case 's': controlador.pararTudo(); Serial.print("Parando tudo\r\n"); break;
+    case 's':
+      controlador.pararTudo();
+      agenda.cancelarPerdidos();
+      Serial.print("Parando tudo\r\n");
+      break;
     case '?': mostrarEstado(); break;
     case 'a': mostrarAgenda(); break;
     default: ajuda(); return;
@@ -658,6 +722,7 @@ void setup() {
     configAplicar(doc.as<JsonVariantConst>());
   }
   carregarAgenda();
+  carregarMarca();
 
   interfaceIniciar();
   sensoresIniciar();
@@ -761,7 +826,7 @@ void loop() {
 
   caixaPreta.etapaLoop = ETAPA_TELA;
   DadosTela dados = lerDados();
-  if (dados.temHora) agenda.tick(dados.agora);  // sem relógio, a agenda não roda
+  if (dados.temHora) rodarAgenda(dados);  // sem relógio, a agenda não roda
   if (interfaceAtualizar(controlador, agenda, retomada, dados, agora)) salvarAgenda();
   caixaPreta.etapaLoop = ETAPA_PONTO;
   salvarPontoSePreciso();

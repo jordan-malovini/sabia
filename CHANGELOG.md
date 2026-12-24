@@ -4,6 +4,10 @@ Formato: uma seção por versão, da mais nova para a mais antiga.
 
 ## [0.1] - em desenvolvimento
 
+### Adicionado (24/12/2026)
+- Rega perdida na queda de energia: se o horário passar com a placa desligada, o programa começa quando a energia
+  voltar (até 3 h depois, ajustável), depois da mesma espera da retomada. Dá para começar na hora ou cancelar.
+
 ### Mudado (13/12/2026)
 - Página pronta para aparecer dentro do Ninho: endereços relativos ("./api/...", funcionam direto e pelo Ninho em
   `/m/<n>/`) e `?embutido` no endereço mostra só os Ajustes, sem menu. O Ninho usa isso em Ajustes de cada módulo,

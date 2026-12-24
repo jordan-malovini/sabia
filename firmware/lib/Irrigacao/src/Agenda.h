@@ -15,7 +15,9 @@
 //    são verificados no tick seguinte;
 //  - se um programa começa com outro em andamento, ele espera a vez
 //    (empilhamento), em vez de ser perdido ou de abrir dois setores juntos;
-//  - mudar o relógio, para frente ou para trás, não dispara regas atrasadas.
+//  - mudar o relógio, para frente ou para trás, não dispara regas atrasadas;
+//  - um início que passou com a placa desligada (queda de energia) pode ser
+//    feito depois: ver anotarPerdidos().
 
 #pragma once
 
@@ -80,6 +82,14 @@ class Decisor {
   virtual uint32_t duracao(uint8_t setor, uint32_t programadaS, uint32_t depoisS) = 0;
 };
 
+// Inícios de programa que passaram com a placa desligada (queda de energia).
+struct Perdidos {
+  uint8_t fazer = 0;       // máscara dos programas que ainda vão ser feitos
+  uint8_t tarde = 0;       // máscara dos que passaram do limite e não serão feitos
+  uint16_t horaFazer = 0;  // minuto do dia do início mais antigo que será feito
+  uint16_t horaTarde = 0;  // idem, dos que passaram do limite
+};
+
 class Agenda {
  public:
   explicit Agenda(Controlador& controlador) : controlador_(controlador) {}
@@ -90,8 +100,22 @@ class Agenda {
   const Programa& programa(uint8_t i) const { return programas_[i < NUM_PROGRAMAS ? i : 0]; }
   Programa* programas() { return programas_; }
 
-  // Chamar no loop, com a data e a hora do relógio.
-  void tick(const Momento& agora);
+  // Chamar no loop, com a data e a hora do relógio. Devolve true quando uma
+  // rega perdida na queda começa. Com `segurarPerdidos`, ela continua esperando.
+  bool tick(const Momento& agora, bool segurarPerdidos = false);
+
+  // Rega perdida numa queda de energia. Chamar uma vez ao ligar, já com a hora
+  // certa e antes do primeiro tick(). `vistoMin` é o último minuto em que a
+  // placa estava ligada (0 = não se sabe). `devendo` e `devendoDesdeMin` são o
+  // que já esperava quando a placa desligou de novo. O que couber em
+  // `limiteMin` começa `esperaMin` depois, quando nada estiver regando.
+  Perdidos anotarPerdidos(uint32_t vistoMin, const Momento& agora, uint32_t limiteMin, uint32_t esperaMin,
+                          uint8_t devendo = 0, uint32_t devendoDesdeMin = 0);
+  uint8_t devendo() const { return devendo_; }                    // máscara dos programas esperando
+  uint32_t devendoDesdeMin() const { return devendoDesdeMin_; }   // o início perdido mais antigo
+  uint32_t faltaParaRecuperarMin(const Momento& agora) const;
+  void recuperarAgora() { recuperarEmMin_ = 0; }
+  void cancelarPerdidos() { devendo_ = 0; }
 
   // Inicia um programa agora (ou põe na espera, se algo estiver regando).
   bool iniciarPrograma(uint8_t i);
@@ -110,7 +134,7 @@ class Agenda {
   bool proximoInicio(const Momento& agora, uint8_t& programa, uint16_t& minutoDoDia, uint32_t& faltamMin) const;
 
   uint8_t pendentes() const { return nPendentes_; }
-  void cancelarPendentes() { nPendentes_ = 0; }
+  void cancelarPendentes() { nPendentes_ = 0; devendo_ = 0; }
   uint32_t puladosPorChuva() const { return puladosPorChuva_; }
   uint32_t adiadosPeloClima() const { return adiadosPeloClima_; }  // inícios que o decisor pulou
 
@@ -134,6 +158,9 @@ class Agenda {
   uint32_t puladosPorChuva_ = 0;
   uint8_t pendentes_[MAX_PENDENTES] = {};  // índice do programa; o bit 7 marca início na mão
   uint8_t nPendentes_ = 0;
+  uint8_t devendo_ = 0;
+  uint32_t devendoDesdeMin_ = 0;
+  uint32_t recuperarEmMin_ = 0;
 };
 
 }  // namespace sabia

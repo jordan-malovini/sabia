@@ -344,6 +344,10 @@ static void desenharEstado(Controlador& c, Agenda& agenda, const DadosTela& d, u
     centralizar(linha, 42);
   } else if (c.estado() == Estado::Pausa) {
     centralizar("aguardando", 42);
+  } else if (d.temHora && agenda.devendo() != 0) {
+    // A rega que a queda de energia impediu vai começar (parar tudo cancela).
+    snprintf(linha, sizeof(linha), "Atrasada em %lu min", static_cast<unsigned long>(agenda.faltaParaRecuperarMin(d.agora)));
+    centralizar(linha, 42);
   } else if (d.temHora) {
     // Parado: mostra a próxima rega da agenda.
     uint8_t prog = 0;
@@ -535,6 +539,7 @@ bool interfaceAtualizar(Controlador& c, Agenda& agenda, Retomada& retomada, cons
         itemMenu = 0;
       } else if (longo) {
         c.pararTudo();
+        agenda.cancelarPerdidos();
         avisar("Parando tudo", agoraMs);
       }
       break;
@@ -563,6 +568,7 @@ bool interfaceAtualizar(Controlador& c, Agenda& agenda, Retomada& retomada, cons
         telaAtual = Tela::Estado;
       } else if (curto && itemMenu == ITEM_PARAR) {
         c.pararTudo();
+        agenda.cancelarPerdidos();
         avisar("Parando tudo", agoraMs);
         telaAtual = Tela::Estado;
       } else if (curto && itemMenu >= ITEM_PROGRAMA && itemMenu < ITEM_PROGRAMAR) {
@@ -601,6 +607,7 @@ bool interfaceAtualizar(Controlador& c, Agenda& agenda, Retomada& retomada, cons
           uint32_t todas[NUM_SETORES];
           for (auto& x : todas) x = dur;
           c.iniciarCiclo(todas);
+          agenda.cancelarPerdidos();  // o ciclo já rega tudo
           avisar("Ciclo iniciado", agoraMs);
         } else {
           avisar(textoResultado(c.pedir(itemEscolhido + 1, dur)), agoraMs);
