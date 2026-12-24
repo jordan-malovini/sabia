@@ -11,7 +11,7 @@ const pagina = readFileSync(new URL("../../firmware/data/index.html", import.met
 const programa = (ativo, inicio, minutos) => ({ ativo, inicios: [inicio, null, null, null], modo: "semana", dias: [1, 1, 1, 1, 1, 1, 1],
   intervaloDias: 2, inicioIntervalo: null, minutos, ajustePct: 100 });
 const fake = {
-  logado: false, senhaPadrao: true, fila: [], atual: null, retomada: { faltamS: 95, setor: 3, setores: 2, semEnergiaMin: 4 }, pausa: 0,
+  logado: false, senhaPadrao: true, emTeste: null, fila: [], atual: null, retomada: { faltamS: 95, setor: 3, setores: 2, semEnergiaMin: 4 }, pausa: 0,
   comandos: [],
   config: {
     balancoHidrico: true, adiarPorChuva: true, chuvaAdiarMm: 5,
@@ -22,7 +22,7 @@ const fake = {
     estacao: { mmPorBasculada: 0.2, chuvaEfetivaMinMm: 2, capacidadeSoloMm: 40, latitude: null, ajusteTempC: 0, climaIntervaloMin: 10 },
     relogio: { ntp: false, fuso: "America/Sao_Paulo" },
     rede: { wifiNome: "casa", wifiSenha: "", apNome: "SABIA", apSenha: "", apSempre: false },
-    registro: { drive: false, driveUrl: "", envioHoras: 24, diasNoCartao: 7 },
+    registro: { drive: false, driveUrl: "https://script.google.com/macros/s/abc/exec", envioHoras: 24, diasNoCartao: 7 },
     display: { luzSegundos: 60, travarComandos: false },
     seguranca: { sessaoMin: 30 },
     programas: [programa(true, "06:00", [25, 25, 25, 25, 25, 25, 25, 25]), programa(false, null, [0, 0, 0, 0, 0, 0, 0, 0]), programa(false, null, [0, 0, 0, 0, 0, 0, 0, 0])],
@@ -30,7 +30,7 @@ const fake = {
   estado() {
     return {
       versao: "0.4-dev", hora: "2026-11-13T05:10:00-03:00",
-      sistema: { wifi: true, ip: "192.168.0.50", modoAp: false, cartaoSd: { ok: true, naFlash: true, usoPct: 3 }, drive: { ativo: false }, rtc: true, ligadoHa: 120 },
+      sistema: { wifi: true, ip: "192.168.0.50", modoAp: false, cartaoSd: { ok: true, naFlash: true, usoPct: 3 }, drive: { ativo: false }, rtc: true, ligadoHa: 120, firmwareConfirmaS: this.emTeste },
       sessao: { logado: this.logado, senhaPadrao: this.senhaPadrao },
       atual: this.atual, fila: this.fila,
       proximaRega: { programa: "A", hora: "06:00", quando: "hoje", faltamMin: 50 }, pausaChuvaDias: this.pausa,
@@ -51,7 +51,8 @@ const servidor = createServer((req, res) => {
     const u = new URL(req.url, "http://x");
     if (u.pathname === "/") { res.writeHead(200, { "Content-Type": "text/html; charset=utf-8" }); return res.end(pagina); }
     if (u.pathname === "/api/estado") return json(fake.estado());
-    if (u.pathname === "/api/config" && req.method === "GET") return json(fake.config);
+    if (u.pathname === "/api/config" && req.method === "GET") return json(comSessao || !fake.config.registro.driveUrl ? fake.config
+      : { ...fake.config, registro: { ...fake.config.registro, driveUrl: "", driveUrlOculto: true } });
     if (u.pathname === "/api/historico") {
       if (fake.semRelogio) return json({ rotulos: [], chuvaMm: [], tempMaxC: [], tempMinC: [], et0Mm: [], regas: [], eventos: [] });
       if (u.searchParams.get("periodo") === "7d") return json({ rotulos: ["sáb", "dom", "seg", "ter", "qua", "qui", "sex"], chuvaMm: [0, 0, 12, 0, 0, 3.4, 0.4],
@@ -73,6 +74,7 @@ const servidor = createServer((req, res) => {
       if (novo.programas[0].minutos[0] > novo.setores[0].tempoMaxMin) return erro(400, "Programa A: o setor 1 passa do tempo máximo dele (60 min)");
       if (novo.seguranca.novaSenha) fake.senhaPadrao = false;
       delete novo.seguranca.novaSenha;
+      if (novo.registro.driveUrlOculto) { novo.registro.driveUrl = fake.config.registro.driveUrl; delete novo.registro.driveUrlOculto; }
       fake.config = novo;
       return json({ ok: true });
     }
@@ -125,6 +127,7 @@ await clicar('#chipStatus'); await espera(200);
 ok((await texto("#listaStatus")).includes("gravando na memória interna · 3% usado"), "status diz onde o registro está sendo gravado");
 await ev(`document.querySelector('#dlgStatus').close()`);
 ok((await texto("#destaque")).includes("Retomando Setor 3 e mais 1 em 1:35"), "mostra a contagem da retomada depois da queda de energia");
+ok(await ev(`estadoApp.config.registro.driveUrl === "" && estadoApp.config.registro.driveUrlOculto === true`), "sem sessão, o endereço do Drive não chega à página");
 
 await clicar('[data-acao="cancelarRetomada"]'); await espera(100);
 ok(await ev(`document.querySelector('#dlgEntrar').open`), "sem sessão, cancelar a retomada pede a senha");
@@ -132,6 +135,7 @@ await ev(`document.querySelector('#senhaEntrar').value='errada'`); await clicar(
 ok(await ev(`document.querySelector('#dlgEntrar').open && !document.querySelector('#erroEntrar').classList.contains('oculto')`), "senha errada é recusada");
 await ev(`document.querySelector('#senhaEntrar').value='sabia1234'`); await clicar('#btnEntrarOk'); await espera(600);
 ok((await texto("#chipSessao")) === "Sair", "senha certa abre a sessão");
+ok(await ev(`estadoApp.config.registro.driveUrl.endsWith("/abc/exec") && !estadoApp.config.registro.driveUrlOculto`), "depois de entrar, o endereço do Drive chega");
 
 await clicar('[data-acao="cancelarRetomada"]'); await espera(3500);
 ok(fake.comandos.at(-1)?.acao === "cancelarRetomada" && (await texto("#destaque")).includes("Próxima: programa A, hoje às 06:00"), "retomada cancelada; mostra a próxima rega");
@@ -140,6 +144,13 @@ ok((await texto("#destaque")).includes("Choveu 6,2 mm em 24 h"), "avisa quando a
 await clicar('[data-ligar="2"]'); await espera(100);
 await ev(`document.querySelector('#dlgLigarMin').value=15`); await clicar('#dlgLigarOk'); await espera(3500);
 ok(fake.comandos.at(-1)?.minutos === 15 && (await texto("#destaque")).includes("Setor 2"), "ligar o setor 2 por 15 min chega ao controlador e aparece no painel");
+
+fake.atual = { setor: 2, fase: "pausado", restanteS: 300, duracaoS: 900, bomba: false, paraEmS: 2990 }; fake.emTeste = 250; await espera(3500);
+ok((await texto("#destaque")).includes("para sozinha em 50 min"), "rega pausada mostra quando vai parar sozinha");
+await clicar('#chipStatus'); await espera(200);
+ok((await texto("#listaStatus")).includes("novo, em teste: confirma em 5 min"), "status avisa que o firmware novo ainda está em teste");
+await ev(`document.querySelector('#dlgStatus').close()`);
+fake.emTeste = null;
 
 await clicar('#verTodos'); await espera(200);
 await clicar('[data-ligar="8"]'); await espera(100); await clicar('#dlgLigarOk'); await espera(500);
@@ -166,6 +177,8 @@ ok((await texto("#formAjustes")).includes("Programa A"), "ajustes carregam a con
 await ev(`(()=>{const i=document.querySelector('[data-cfg="programas.0.ajustePct"]'); i.value=80; i.dispatchEvent(new Event('input',{bubbles:true})); i.dispatchEvent(new Event('change',{bubbles:true}));})()`);
 await espera(200); await clicar('#btnSalvar'); await espera(800);
 ok(fake.config.programas[0].ajustePct === 80 && !("novaSenha" in fake.config.seguranca), "salvar envia a configuração inteira ao controlador");
+ok(fake.config.registro.driveUrl.endsWith("/abc/exec") && !("driveUrlOculto" in fake.config.registro), "salvar não apaga o endereço do Drive");
+ok(await ev(`document.querySelector('[data-cfg="bomba.pausaMaxMin"]') !== null`), "ajustes têm o tempo limite da pausa");
 
 await clicar('#chipSessao'); await espera(600);
 ok(!fake.logado && (await texto("#chipSessao")).includes("Entrar"), "sair encerra a sessão");

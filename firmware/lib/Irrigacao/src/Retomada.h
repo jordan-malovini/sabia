@@ -19,7 +19,7 @@
 
 namespace sabia {
 
-constexpr uint8_t VERSAO_PONTO = 2;
+constexpr uint8_t VERSAO_PONTO = 3;
 constexpr uint8_t MAX_ITENS_PONTO = 1 + CAPACIDADE_FILA;
 
 struct PontoSalvo {
@@ -28,6 +28,7 @@ struct PontoSalvo {
   Pedido itens[MAX_ITENS_PONTO] = {};  // o primeiro é o setor que estava regando
   uint32_t minutoAbs = 0;              // hora da gravação (0 = sem relógio)
   uint32_t regadoS = 0;                // quanto do primeiro setor já regou nesta rodada (nunca foi registrado)
+  bool pausada = false;                // a rega estava pausada: não volta sozinha
 };
 
 // Tira um ponto salvo do estado atual do controlador.
@@ -46,7 +47,7 @@ enum class EstadoRetomada : uint8_t {
   Inativa,      // nada a retomar
   Aguardando,   // esperando a energia estabilizar
   Retomada,     // devolveu a rega ao controlador
-  Descartada,   // energia ficou fora por tempo demais
+  Descartada,   // energia ficou fora por tempo demais, ou a rega estava pausada
   Cancelada,    // cancelada na tela ou no serial
 };
 
@@ -73,6 +74,7 @@ class Retomada {
   uint8_t totalSetores() const { return ponto_.n; }
   uint32_t minutosSemEnergia() const { return minutosFora_; }
   bool tempoForaConhecido() const { return foraConhecido_; }  // false sem relógio dos dois lados
+  bool estavaPausada() const { return ponto_.n > 0 && ponto_.pausada; }
   uint32_t restanteS() const { return ponto_.n > 0 ? ponto_.itens[0].duracaoS : 0; }  // o que falta do primeiro setor
 
  private:

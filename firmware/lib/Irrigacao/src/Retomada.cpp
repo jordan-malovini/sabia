@@ -5,16 +5,15 @@ namespace sabia {
 PontoSalvo capturarPonto(const Controlador& c, uint32_t minutoAbs) {
   PontoSalvo p;
   p.minutoAbs = minutoAbs;
-  if (c.estado() == Estado::Regando) {
-    uint32_t falta = c.restanteS();
-    p.regadoS = c.duracaoAtualS() > falta ? c.duracaoAtualS() - falta : 0;
-  }
+  p.pausada = c.pausado();
+  if (c.estado() == Estado::Regando || c.estado() == Estado::AbrindoValvula || p.pausada) p.regadoS = c.regadoS();
   auto incluir = [&p](uint8_t setor, uint32_t duracaoS) {
     if (setor != 0 && duracaoS > 0 && p.n < MAX_ITENS_PONTO) p.itens[p.n++] = {setor, duracaoS};
   };
   switch (c.estado()) {
     case Estado::AbrindoValvula:
     case Estado::Regando:
+    case Estado::Pausado:
       incluir(c.setorAtivo(), c.restanteS());
       break;
     case Estado::Trocando: {
@@ -34,7 +33,7 @@ PontoSalvo capturarPonto(const Controlador& c, uint32_t minutoAbs) {
 }
 
 bool pontosIguais(const PontoSalvo& a, const PontoSalvo& b) {
-  if (a.n != b.n) return false;
+  if (a.n != b.n || a.pausada != b.pausada) return false;
   for (uint8_t i = 0; i < a.n; i++) {
     if (a.itens[i].setor != b.itens[i].setor || a.itens[i].duracaoS != b.itens[i].duracaoS) return false;
   }
@@ -59,10 +58,11 @@ void Retomada::iniciar(const PontoSalvo& ponto, uint32_t minutoAgora, uint32_t a
     }
     minutosFora_ = minutoAgora - ponto.minutoAbs;
     foraConhecido_ = true;
-    if (minutosFora_ > config_.limiteMin) {
-      estado_ = EstadoRetomada::Descartada;
-      return;
-    }
+  }
+  // Pausada quando a energia caiu: quem pausou queria tudo parado, então não volta a regar sozinha.
+  if (ponto.pausada || (foraConhecido_ && minutosFora_ > config_.limiteMin)) {
+    estado_ = EstadoRetomada::Descartada;
+    return;
   }
   estado_ = EstadoRetomada::Aguardando;
   inicioMs_ = agoraMs;

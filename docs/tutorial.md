@@ -42,6 +42,7 @@ Na aba **Actions** do GitHub, abra a última execução verde de **Firmware** da
 - Se não conectar: segure **BOOT**, aperte **RST**, solte o **BOOT** e clique em **Connect**.
 - "The port is already open": feche as outras abas e programas que usam a porta e reconecte o cabo.
 - No fim, aperte **RST**.
+- Depois da primeira vez, atualize pela própria página: **Ajustes → Sistema → Atualizar o firmware**, com o `firmware.bin`. O firmware novo fica 5 minutos em teste (o "Tudo certo" mostra); se der erro nesse tempo, o anterior volta sozinho. Uma queda de energia nesses 5 minutos também faz voltar: é só gravar de novo.
 
 ## 4. Primeira configuração
 
@@ -96,5 +97,4 @@ Os avisos piscam. Com mais de um, cada um aparece por 10 s. Relés, display, plu
 | Esqueci a senha da página | digite `senha padrao` no monitor serial (115200); volta para `sabia1234` |
 | Sensores e cartão somem em alguns boots | veja no monitor serial a linha `boot:` e se há erro de PSRAM; confira se há fios nos GPIOs 0, 3, 45 ou 46 |
 | Um módulo I2C não responde | digite `i2c` no monitor serial; confira 3V3, GND, SDA (21) e SCL (9) |
-| Um pino parece não funcionar | página `http://192.168.4.1/teste-pinos` |
 | Não aparece nada no painel do Drive | o envio automático só leva dias encerrados; use **Enviar agora** |

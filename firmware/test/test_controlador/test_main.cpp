@@ -4,6 +4,7 @@
 #include <unity.h>
 
 #include "Controlador.h"
+#include "Medidor.h"
 
 using namespace sabia;
 
@@ -436,6 +437,87 @@ void test_aspersao_na_mao_nao_espera_o_vento() {
   TEST_ASSERT_EQUAL(1, c.setorAtivo());
 }
 
+void test_pausa_esquecida_para_tudo() {
+  SaidasFalsas s;
+  Config cfg = configTeste();
+  cfg.pausaMaximaS = 600;
+  Controlador c(s, cfg);
+  c.iniciar();
+  c.pedir(2, 60);
+  c.pedir(5, 30);
+  c.tick(agora);
+  avancar(c, 12000);
+  c.pausar();
+  TEST_ASSERT_EQUAL_UINT32(600, c.pausaRestanteS());
+  avancar(c, 599000);
+  TEST_ASSERT_EQUAL(Estado::Pausado, c.estado());
+  TEST_ASSERT_FALSE(c.consumirPausaVencida());
+  avancar(c, 2000);
+  TEST_ASSERT_TRUE(c.consumirPausaVencida());
+  TEST_ASSERT_FALSE(c.consumirPausaVencida());  // avisa uma vez só
+  avancar(c, 5000);
+  TEST_ASSERT_EQUAL(Estado::Ocioso, c.estado());
+  TEST_ASSERT_EQUAL(0, c.tamanhoFila());
+  TEST_ASSERT_EQUAL(0, s.abertas());
+  TEST_ASSERT_FALSE(s.bombaLigada);
+}
+
+void test_pausa_sem_limite_fica() {
+  SaidasFalsas s;
+  Config cfg = configTeste();
+  cfg.pausaMaximaS = 0;
+  Controlador c(s, cfg);
+  c.iniciar();
+  c.pedir(1, 60);
+  c.tick(agora);
+  avancar(c, 5000);
+  c.pausar();
+  avancar(c, 3UL * 3600UL * 1000UL);
+  TEST_ASSERT_EQUAL(Estado::Pausado, c.estado());
+  TEST_ASSERT_EQUAL_UINT32(0, c.pausaRestanteS());
+  TEST_ASSERT_FALSE(c.consumirPausaVencida());
+}
+
+void test_regado_nao_conta_a_pausa() {
+  SaidasFalsas s;
+  Controlador c(s, configTeste());
+  c.iniciar();
+  c.pedir(2, 60);
+  c.tick(agora);
+  avancar(c, 2000 + 20000);
+  TEST_ASSERT_EQUAL_UINT32(20, c.regadoS());
+  c.pausar();
+  avancar(c, 300000);
+  TEST_ASSERT_EQUAL_UINT32(20, c.regadoS());
+  c.retomar();
+  TEST_ASSERT_EQUAL_UINT32(20, c.regadoS());  // religando
+  avancar(c, 2000 + 10000);
+  TEST_ASSERT_EQUAL_UINT32(30, c.regadoS());
+  c.pausar();
+  TEST_ASSERT_EQUAL_UINT32(30, c.regadoS());
+  TEST_ASSERT_EQUAL_UINT32(30, c.restanteS());
+}
+
+void test_medidor_nao_conta_a_pausa() {
+  SaidasFalsas s;
+  Controlador c(s, configTeste());
+  MedidorRega m;
+  c.iniciar();
+  c.pedir(2, 60);
+  c.pedir(5, 30);
+  uint32_t medido[NUM_SETORES + 1] = {};
+  for (uint32_t t = 0; t < 900000; t += 100) {
+    c.tick(agora = t);
+    uint8_t setor = 0;
+    uint32_t segundos = 0;
+    if (m.tick(c.setorAtivo(), c.pausado(), agora, setor, segundos)) medido[setor] = segundos;
+    if (t == 22000) c.pausar();    // 20 s regando
+    if (t == 622000) c.retomar();  // 10 min parado
+  }
+  TEST_ASSERT_TRUE(medido[2] >= 62 && medido[2] <= 68);  // 60 s mais as duas aberturas de válvula
+  TEST_ASSERT_TRUE(medido[5] >= 29 && medido[5] <= 35);
+}
+
 int main(int, char**) {
   UNITY_BEGIN();
   RUN_TEST(test_sequencia_valvula_bomba);
@@ -459,5 +541,9 @@ int main(int, char**) {
   RUN_TEST(test_aspersao_espera_o_vento);
   RUN_TEST(test_aspersao_na_mao_nao_espera_o_vento);
   RUN_TEST(test_pular_e_parar_com_rega_pausada);
+  RUN_TEST(test_pausa_esquecida_para_tudo);
+  RUN_TEST(test_pausa_sem_limite_fica);
+  RUN_TEST(test_regado_nao_conta_a_pausa);
+  RUN_TEST(test_medidor_nao_conta_a_pausa);
   return UNITY_END();
 }

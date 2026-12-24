@@ -9,9 +9,9 @@
 // sinal de vida a cada 30 min: se o sinal parar, o script avisa que o
 // controlador sumiu.
 //
-// Roda na tarefa do servidor web: a conversa com a internet leva segundos e
-// não pode atrasar as válvulas. A trava só fecha para ler o arquivo e para
-// marcar o envio.
+// Roda na tarefa da nuvem: a conversa com a internet leva segundos e não pode
+// atrasar as válvulas nem a página. A trava só fecha para ler o arquivo, marcar
+// o envio e guardar o resultado.
 
 #include <Arduino.h>
 #include <HTTPClient.h>
@@ -40,13 +40,14 @@ static bool houveRodada = false, rodadaEmCurso = false;
 static bool hojeNaRodada = false;  // intervalo menor que 24 h: a rodada manda também o dia de hoje
 static char ultimoErro[64] = "";
 static volatile bool pedidoAgora = false;
-// Lidos pelo loop (LED) enquanto a tarefa web envia.
+// Lidos pelo loop (LED) e pela página enquanto a tarefa da nuvem envia.
 static volatile uint32_t inicioEnvioMs = 0;
 static volatile bool houveEnvio = false, envioFalhou = false;
 // Alertas. A fila e os tempos são mexidos com a trava fechada.
 static FilaAlertas fila;
 static uint32_t ultimoSinalMs = 0, falhaAlertaMs = 0, ultimoAlertaMs = 0;
 static bool houveSinal = false, alertaFalhou = false;
+static uint32_t pedidoDeSinal = 0;  // muda quando os ajustes pedem um sinal novo, mesmo no meio de um envio
 static bool vigiado = false;  // o script está esperando o nosso sinal
 static char erroAlerta[64] = "";
 
@@ -137,11 +138,19 @@ static bool postar(const String& destino, const String& corpo, uint16_t esperaMs
   return true;
 }
 
+// O motivo da falha é lido pela página, em outra tarefa: só é escrito com a trava.
+static void guardarErro(char (&destino)[64], const char* motivo) {
+  Trava t;
+  snprintf(destino, sizeof(destino), "%s", motivo);
+}
+
 static bool transmitir(uint32_t dia, const String& conteudo, const String& url) {
-  char data[11], parametro[20];
+  char data[11], parametro[20], motivo[64] = "";
   dataDeDias(dia, data);
   snprintf(parametro, sizeof(parametro), "dia=%s", data);
-  return postar(comParametro(url, parametro), conteudo, ESPERA_DRIVE_MS, ultimoErro, sizeof(ultimoErro));
+  bool ok = postar(comParametro(url, parametro), conteudo, ESPERA_DRIVE_MS, motivo, sizeof(motivo));
+  guardarErro(ultimoErro, motivo);
+  return ok;
 }
 
 static bool enviar(uint32_t dia, const String& conteudo, const String& url) {
@@ -175,7 +184,7 @@ static void enviarHoje(bool avisarSucesso = true) {
   }
   bool ok = false;
   if (leu) ok = enviar(hoje, conteudo, url);
-  else snprintf(ultimoErro, sizeof(ultimoErro), "ainda sem registro de hoje no cartao");
+  else guardarErro(ultimoErro, "ainda sem registro de hoje no cartao");
   if (ok && !avisarSucesso) return;  // envio de rotina: só a falha vai para o histórico
   Trava t;
   char texto[TAMANHO_EVENTO];
@@ -184,8 +193,8 @@ static void enviarHoje(bool avisarSucesso = true) {
   registrarEvento(texto);
 }
 
-// Chamar no laço da tarefa web. Envia no máximo um arquivo por minuto, para
-// a página não ficar parada esperando vários envios seguidos.
+// Chamar no laço da tarefa da nuvem. Envia no máximo um arquivo por minuto, para
+// os alertas e o clima não esperarem vários envios seguidos.
 void driveTick() {
   if (pedidoAgora) {
     pedidoAgora = false;
@@ -255,6 +264,7 @@ void driveAlerta(const char* texto) {
 void alertasAtualizarJa() {
   houveSinal = false;  // manda o sinal de vida logo
   alertaFalhou = false;
+  pedidoDeSinal++;
 }
 
 const char* alertasTestar() {
@@ -269,7 +279,7 @@ const char* alertasTestar() {
 int alertasUltimoSinalMin() { return houveSinal ? static_cast<int>((millis() - ultimoSinalMs) / 60000UL) : -1; }
 const char* alertasErro() { return erroAlerta; }
 
-// Chamar no laço da tarefa web. Um envio por vez: primeiro os avisos da fila,
+// Chamar no laço da tarefa da nuvem. Um envio por vez: primeiro os avisos da fila,
 // depois o sinal de vida. Ao desligar o alerta, avisa o script para não achar
 // que o controlador sumiu.
 void alertasTick() {
@@ -278,6 +288,7 @@ void alertasTick() {
   String url, texto;
   FilaAlertas enviando;
   bool desligar = false;
+  uint32_t pedido = 0;
   {
     Trava t;
     if (!ajustes.alertas) {
@@ -297,6 +308,7 @@ void alertasTick() {
       return;
     }
     url = ajustes.driveUrl;
+    pedido = pedidoDeSinal;
   }
   // O Google recusa um POST sem corpo, por isso o sinal também leva texto.
   const char* parametro = desligar ? "vivo=0" : "vivo=1";
@@ -307,15 +319,18 @@ void alertasTick() {
     parametro = "alerta=1";
     for (uint8_t i = 0; i < enviando.tamanho(); i++) texto += String(enviando.item(i)) + "\n";
   }
-  bool ok = postar(comParametro(url, parametro), texto, ESPERA_ALERTA_MS, erroAlerta, sizeof(erroAlerta));
+  char motivo[64] = "";
+  bool ok = postar(comParametro(url, parametro), texto, ESPERA_ALERTA_MS, motivo, sizeof(motivo));
   Trava t;
+  snprintf(erroAlerta, sizeof(erroAlerta), "%s", motivo);
   alertaFalhou = !ok;
   if (!ok) {
     falhaAlertaMs = millis();
   } else if (desligar) {
     vigiado = false;
   } else if (sinal) {
-    houveSinal = vigiado = true;
+    vigiado = true;
+    houveSinal = pedido == pedidoDeSinal;  // pediram outro durante o envio: manda de novo
     ultimoSinalMs = millis();
   } else {
     for (uint8_t i = 0; i < enviando.tamanho(); i++) fila.remover(enviando.item(i));

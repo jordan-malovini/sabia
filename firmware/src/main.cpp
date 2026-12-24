@@ -42,6 +42,7 @@
 
 #include "Agenda.h"
 #include "Controlador.h"
+#include "Medidor.h"
 #include "Retomada.h"
 #include "interface.h"
 #include "pinos.h"
@@ -67,7 +68,7 @@ class SaidasReles : public Saidas {
 // RF15: se o loop parar de rodar por 15 s, o watchdog reinicia o ESP. As saídas
 // voltam desligadas (RF14) e a rega segue pela retomada, depois da espera.
 constexpr uint32_t WATCHDOG_S = 15;
-constexpr uint32_t MAGICO_CAIXA_PRETA = 0x5AB1A001;
+constexpr uint32_t MAGICO_CAIXA_PRETA = 0x5AB1A002;  // muda quando a struct muda
 namespace sabia { RTC_NOINIT_ATTR CaixaPreta caixaPreta; }  // o extern de sistema.h está em sabia::
 
 static SaidasReles saidas;
@@ -370,7 +371,7 @@ static uint32_t minutoAgora() {
 }
 
 static bool mesmosSetores(const PontoSalvo& a, const PontoSalvo& b) {
-  if (a.n != b.n) return false;
+  if (a.n != b.n || a.pausada != b.pausada) return false;
   for (uint8_t i = 0; i < a.n; i++) if (a.itens[i].setor != b.itens[i].setor) return false;
   return true;
 }
@@ -474,8 +475,8 @@ static void carregarPonto() {
                     retomada.totalSetores() - 1, static_cast<unsigned long>(retomada.faltamS(millis())));
       break;
     case EstadoRetomada::Descartada:
-      Serial.printf("Energia ficou fora por %lu min: a rega interrompida nao sera retomada.\r\n",
-                    static_cast<unsigned long>(retomada.minutosSemEnergia()));
+      Serial.printf("Energia ficou fora por %lu min%s: a rega interrompida nao sera retomada.\r\n",
+                    static_cast<unsigned long>(retomada.minutosSemEnergia()), retomada.estavaPausada() ? " (estava pausada)" : "");
       break;
     default:
       break;
@@ -543,6 +544,7 @@ static void tratarComando(const String& linha) {
     return;
   }
   if (linha == "reiniciar") {
+    firmwareConfirmar();  // reinício pedido não é defeito
     Serial.print("Reiniciando...\r\n");
     Serial.flush();
     ESP.restart();
@@ -668,17 +670,23 @@ static const char* nomeDaEtapa(uint8_t e) {
   return e < sizeof(nomes) / sizeof(nomes[0]) ? nomes[e] : "?";
 }
 
+static bool reinicioPorErro() {
+  esp_reset_reason_t r = esp_reset_reason();
+  return r == ESP_RST_PANIC || r == ESP_RST_INT_WDT || r == ESP_RST_TASK_WDT || r == ESP_RST_WDT;
+}
+
 // Se o reinício foi por erro, diz em que parte cada tarefa estava e como estava a memória.
 static void registrarCaixaPreta() {
-  esp_reset_reason_t r = esp_reset_reason();
-  bool erro = r == ESP_RST_PANIC || r == ESP_RST_INT_WDT || r == ESP_RST_TASK_WDT || r == ESP_RST_WDT;
-  if (erro && caixaPreta.magico == MAGICO_CAIXA_PRETA) {
+  if (reinicioPorErro() && caixaPreta.magico == MAGICO_CAIXA_PRETA) {
     char texto[TAMANHO_EVENTO];
-    snprintf(texto, sizeof(texto), "Travou em: loop=%s web=%s", nomeDaEtapa(caixaPreta.etapaLoop), nomeDaEtapa(caixaPreta.etapaWeb));
+    snprintf(texto, sizeof(texto), "Travou em: loop=%s web=%s nuvem=%s", nomeDaEtapa(caixaPreta.etapaLoop),
+             nomeDaEtapa(caixaPreta.etapaWeb), nomeDaEtapa(caixaPreta.etapaNuvem));
     registrarEvento(texto);
-    snprintf(texto, sizeof(texto), "Memoria %lu KB (min %lu); pilha loop %lu web %lu",
-             static_cast<unsigned long>(caixaPreta.memoriaLivre / 1024), static_cast<unsigned long>(caixaPreta.memoriaMinima / 1024),
-             static_cast<unsigned long>(caixaPreta.pilhaLoop), static_cast<unsigned long>(caixaPreta.pilhaWeb));
+    snprintf(texto, sizeof(texto), "Memoria %lu KB (min %lu)", static_cast<unsigned long>(caixaPreta.memoriaLivre / 1024),
+             static_cast<unsigned long>(caixaPreta.memoriaMinima / 1024));
+    registrarEvento(texto);
+    snprintf(texto, sizeof(texto), "Pilha: loop %lu web %lu nuvem %lu", static_cast<unsigned long>(caixaPreta.pilhaLoop),
+             static_cast<unsigned long>(caixaPreta.pilhaWeb), static_cast<unsigned long>(caixaPreta.pilhaNuvem));
     registrarEvento(texto);
   }
   caixaPreta = CaixaPreta();
@@ -698,15 +706,24 @@ static const char* motivoDoReinicio() {
   }
 }
 
-// Registra cada rega quando o setor termina, com o tempo que ficou aberto.
+// Registra cada rega quando o setor termina, com o tempo que ficou regando (sem as pausas).
 static void acompanharRegas(uint32_t agoraMs) {
-  static uint8_t setorAnterior = 0;
-  static uint32_t inicioMs = 0;
-  uint8_t setor = controlador.setorAtivo();
-  if (setor == setorAnterior) return;
-  if (setorAnterior != 0) registrarRega(setorAnterior, (agoraMs - inicioMs) / 1000UL);
-  setorAnterior = setor;
-  inicioMs = agoraMs;
+  static MedidorRega medidor;
+  uint8_t setor = 0;
+  uint32_t segundos = 0;
+  if (medidor.tick(controlador.setorAtivo(), controlador.pausado(), agoraMs, setor, segundos)) registrarRega(setor, segundos);
+}
+
+// Pausa esquecida: o controlador já parou tudo; aqui sai a espera da agenda e vai o aviso.
+static void conferirPausaVencida() {
+  if (!controlador.consumirPausaVencida()) return;
+  agenda.cancelarPendentes();
+  if (retomada.aguardando()) retomada.cancelar();
+  char texto[TAMANHO_EVENTO];
+  snprintf(texto, sizeof(texto), "Rega pausada ha %lu min: parei tudo",
+           static_cast<unsigned long>(controlador.config().pausaMaximaS / 60UL));
+  registrarEvento(texto);
+  driveAlerta(texto);
 }
 
 void setup() {
@@ -741,7 +758,14 @@ void setup() {
   registroIniciar();  // pode levar alguns segundos na primeira vez (formata a memória)
   balancoIniciar();
   registrarEvento(motivoDoReinicio());
+  if (reinicioPorErro()) driveAlerta(motivoDoReinicio());
   registrarCaixaPreta();
+  // O bootloader voltou para o firmware anterior: avisa uma vez.
+  if (firmwareVoltou() && !memoria.getBool("voltaAvisada", false)) {
+    memoria.putBool("voltaAvisada", true);
+    registrarEvento("Firmware novo nao confirmado: voltou o anterior");
+    driveAlerta("Firmware novo nao confirmado: voltou o anterior");
+  }
 
   delay(200);
   Serial.print("\r\nSABIA v" SABIA_VERSAO "\r\n");
@@ -749,6 +773,7 @@ void setup() {
   if (rtcPerdeuHora) {
     Serial.print("Aviso: o relogio (RTC) parou sem energia: troque a bateria e acerte a hora\r\n");
     registrarEvento("Relogio parou sem energia: trocar a bateria do RTC");
+    driveAlerta("Relogio parou sem energia: trocar a bateria do RTC");
   }
   carregarPonto();
   {
@@ -759,7 +784,7 @@ void setup() {
       snprintf(texto, sizeof(texto), "Energia voltou%s: esperando para retomar", fora);
       registrarEvento(texto);
     } else if (retomada.estado() == EstadoRetomada::Descartada) {
-      snprintf(texto, sizeof(texto), "Energia voltou%s: rega nao retomada", fora);
+      snprintf(texto, sizeof(texto), "Energia voltou%s: %s", fora, retomada.estavaPausada() ? "pausada, nao retomada" : "rega nao retomada");
       registrarEvento(texto);
       driveAlerta(texto);
     }
@@ -772,6 +797,7 @@ void setup() {
 void loop() {
   esp_task_wdt_reset();
   if (reiniciarEmMs != 0 && static_cast<int32_t>(millis() - reiniciarEmMs) >= 0) {
+    firmwareConfirmar();  // reinício pedido não é defeito
     Serial.print("\r\nReiniciando...\r\n");
     Serial.flush();
     ESP.restart();
@@ -814,6 +840,7 @@ void loop() {
   }
   caixaPreta.etapaLoop = ETAPA_CONTROLADOR;
   controlador.tick(agora);
+  conferirPausaVencida();
   if (controlador.estado() != antes || controlador.setorAtivo() != setorAntes) {
     Serial.print("\r\n");
     mostrarEstado();

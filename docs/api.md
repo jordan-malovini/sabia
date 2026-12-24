@@ -36,7 +36,8 @@ Se `/api/estado` não responder, a página entra em **modo demonstração** e si
     "cartaoSd": { "ok": true, "naFlash": false, "usoPct": 12 },
     "drive": { "ativo": true, "ultimoEnvio": "2026-11-06", "erro": null },
     "alertas": { "ativo": true, "sinalMin": 12, "erro": null },
-    "rtc": true, "rtcSemBateria": false, "horaInternet": false, "sensorClima": "BMP280", "ligadoHa": 273600
+    "rtc": true, "rtcSemBateria": false, "horaInternet": false, "sensorClima": "BMP280", "ligadoHa": 273600,
+    "firmwareConfirmaS": null
   },
   // sensorClima: "BME280", "BMP280" (sem umidade) ou null sem sensor
   "sessao": { "logado": false, "senhaPadrao": false },
@@ -65,11 +66,13 @@ Se `/api/estado` não responder, a página entra em **modo demonstração** e si
 - `vento`: `{ "ativo", "fase" ("livre", "esperando", "aguardando a queda prevista", "liberado"), "esperando" (parado só pela aspersão), "restanteMin", "limiteMs" }`.
 - `sistema.previsao`: `{ "ativa", "idadeMin", "erro" }`; `sistema.anemometro`: ligado nos ajustes.
 - `sistema.horaInternet`: o RTC não respondeu no boot e a hora vem da internet (plano B). Registro e agenda seguem; sem internet depois de uma queda de energia, fica sem hora até ela voltar.
+- `sistema.firmwareConfirmaS`: firmware recém-atualizado, ainda em teste: segundos até ser confirmado. Se o ESP reiniciar antes, volta o anterior. `null` no firmware já confirmado.
 - `sistema.rtcSemBateria`: o relógio (DS3231) parou numa queda de energia, então a bateria dele está fraca ou faltando. Some quando a hora é acertada (pela página ou pela internet).
 
 - `hora` é a hora local do relógio (RTC), com o deslocamento do fuso escolhido (`-03:00` em Brasília); vem `null` se o relógio não responder.
 - `atual` é `null` quando nada está regando. `origem` ainda não é enviado pelo firmware.
 - `fase` segue o `Controlador`: `abrindo`, `regando`, `trocando`, `fechando` ou `pausa`. Em `trocando`, a válvula do próximo setor já abriu e a bomba continua ligada.
+- Com a rega pausada (`fase` `pausado`), `atual.paraEmS` diz em quantos segundos ela para sozinha (`bomba.pausaMaxMin`). O tempo pausado não conta como água no registro.
 - `origem` pode ser `programa A`, `programa B`, `programa C`, `ciclo`, `manual` ou `retomada`.
 - `proximaRega` é o próximo início da agenda (`null` se nenhum programa estiver ligado). `quando` vem pronto para mostrar: `hoje`, `amanhã` ou o dia da semana.
 - `pausaChuvaDias` é quantos dias faltam na pausa por chuva (0 = sem pausa).
@@ -127,7 +130,7 @@ Resposta: `200 {"ok": true}`, ou `400` com o motivo em texto (por exemplo, "Esse
     }
   ],
   "retomada": { "ativa": true, "esperaMin": 10, "limiteMin": 120, "recuperar": true, "recuperarMin": 180 },
-  "bomba": { "usar": true, "atrasoLigarS": 2, "atrasoFecharS": 1, "sobreposicaoS": 2, "pausaEntreSetoresS": 3 },
+  "bomba": { "usar": true, "atrasoLigarS": 2, "atrasoFecharS": 1, "sobreposicaoS": 2, "pausaEntreSetoresS": 3, "pausaMaxMin": 60 },
   "setores": [
     {
       "nome": "Setor 1", "ativo": true, "tipo": "gotejo",
@@ -158,17 +161,19 @@ Regras:
   - `minutos`: 8 posições, de 0 a 180. 0 deixa o setor fora do programa.
   - `ajustePct`: de 5 a 200. O tempo de cada setor é `minutos × ajustePct / 100`, calculado em segundos e cortado no `tempoMaxMin` do setor.
 - `dias` começa no domingo (índice 0).
+- `bomba.pausaMaxMin`: de 5 a 240 (ausente vale 60). Uma rega pausada por mais que isso é parada por completo, como o `pararTudo`, com evento e e-mail de alerta.
 - `duracaoMin` do setor é a duração padrão para ligar na mão e para o ciclo de teste. Os tempos da agenda ficam nos programas.
 - `registro.envioHoras`: de 0,1 a 168, aceita fração (0,1 h = 6 min). Cada rodada manda os dias encerrados que faltam; com menos de 24 h, manda também o dia de hoje até a hora (sem marcá-lo como enviado; só a falha vai para o histórico).
 - `previsao.vento`: nas regas da agenda, um setor de aspersão (`tipo: "aspersao"`) que chega na vez com vento acima de `limiteMs` vai para o fim da fila; se só sobram eles, tudo fica desligado esperando, até `esperaMaxMin`. Depois disso, se a previsão é de vento mais fraco, espera até a hora prevista (no máximo `esperaExtraMaxMin`) e rega; senão, rega já. Para voltar a regar antes, o vento tem de cair 1 m/s abaixo do limite. O vento só é conferido na partida do setor. Ver `lib/Irrigacao/src/Vento.h`.
 - `previsao.chuva`: o início automático da agenda é pulado se a soma da chuva prevista nas próximas `horas`, contando só as horas com chance ≥ `probPct`, chega a `mm`.
 - `estacao.et0`: `"internet"` (padrão) usa no balanço a ET0 do Open-Meteo, consultada a cada hora com `latitude` e `longitude` preenchidas; no dia sem resposta, vale o sensor. `"sensor"` usa só o sensor (Hargreaves).
-- `registro.alertas`: e-mail quando uma rega não acontece (energia voltou tarde, rega não retomada, setor fora da janela) e sinal de vida a cada 30 min. Usa `driveUrl`, mesmo com `drive` desligado. Ver `docs/drive.md`.
+- `registro.alertas`: e-mail quando uma rega não acontece (energia voltou tarde, rega não retomada, setor fora da janela), quando a pausa esquecida é parada, no reinício por erro, na bateria do relógio fraca e se um firmware novo voltar para o anterior; e sinal de vida a cada 30 min. Usa `driveUrl`, mesmo com `drive` desligado. Ver `docs/drive.md`.
 - A previsão vem do Open-Meteo, a cada 15 min, com o Wi-Fi da casa e `estacao.latitude` e `estacao.longitude` preenchidas. Sem previsão recente (1 h), nada é segurado nem pulado.
 - `anemometro`: conchas com reed no GPIO 13. Ligado, substitui o vento da previsão. Vento médio de 2 min; rajada é a maior média de 3 s em 10 min.
 - `estacao.climaIntervaloMin`: 10, 20, 30 ou 60. De quanto em quanto tempo a média do clima (temperatura, umidade, pressão e luz) vai para o registro (linha `T`). Com menos de 60, o `historico?periodo=hoje` traz um ponto por intervalo, com rótulos `HH:MM`; com 60, um por hora (`0h` a `23h`). Ausente vale 10.
 - `retomada`: ver `docs/decisoes/2026-11-13-retomada-apos-queda-de-energia.md`.
 - **Senhas nunca saem do ESP.** No `GET`, `rede.wifiSenha` e `rede.apSenha` voltam vazias. No `PUT`, uma senha vazia significa "manter a atual".
+- O endereço do Apps Script é uma chave (quem o tem escreve na planilha e manda e-mail). Sem sessão, o `GET` traz `registro.driveUrl` vazio e `registro.driveUrlOculto: true`; um `PUT` com essa marca mantém o endereço gravado.
 - Para trocar a senha da página, o `PUT` traz `seguranca.novaSenha`. Esse campo não é guardado como texto e não volta no `GET`.
 - O firmware guarda o documento inteiro e aplica tudo, menos o `tipo` do setor, que é só informativo.
 - `janela` vale para as regas da agenda: o setor só começa dentro dela (o controlador soma o tempo dos setores antes dele para saber a hora). Ligar na mão não respeita a janela.
@@ -210,4 +215,4 @@ Sem relógio (RTC) o controlador não sabe a data e não grava o registro: todas
 
 ## Atualizar o firmware
 
-`POST /api/firmware` (com sessão), `multipart/form-data` com o `firmware.bin`. O arquivo vai para a outra partição de programa (OTA) e só vira a de boot se chegar inteiro e conferido; senão nada muda. No fim, a rega em andamento para e o ESP reinicia. Ajustes, senha e registro ficam. O `sabia-n16r8-completo.bin` é recusado (ele começa no bootloader e é só para o cabo USB, em 0x0).
+`POST /api/firmware` (com sessão), `multipart/form-data` com o `firmware.bin`. O arquivo vai para a outra partição de programa (OTA) e só vira a de boot se chegar inteiro e conferido; senão nada muda. No fim, a rega em andamento para e o ESP reinicia. Ajustes, senha e registro ficam. O firmware novo só é confirmado depois de 5 minutos funcionando (ver `sistema.firmwareConfirmaS`); se reiniciar antes, o bootloader volta para o anterior. O `sabia-n16r8-completo.bin` é recusado (ele começa no bootloader e é só para o cabo USB, em 0x0).

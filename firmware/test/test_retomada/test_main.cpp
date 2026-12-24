@@ -197,6 +197,42 @@ void test_pontos_iguais_ignora_a_hora() {
   TEST_ASSERT_FALSE(pontosIguais(a, b));
 }
 
+void test_pausada_na_queda_nao_volta_a_regar() {
+  SaidasSimples s; Controlador c(s, configTeste()); montarRega(c);
+  avancar(c, 2000 + 20000);
+  c.pausar();
+  avancar(c, 60000);
+  c.retomar();
+  avancar(c, 2000 + 10000);
+  c.pausar();
+  PontoSalvo p = capturarPonto(c, 1000);
+  TEST_ASSERT_TRUE(p.pausada);
+  TEST_ASSERT_EQUAL(3, p.n);                 // o setor pausado continua no ponto, para o registro
+  TEST_ASSERT_EQUAL(3, p.itens[0].setor);
+  TEST_ASSERT_EQUAL(570, p.itens[0].duracaoS);
+  TEST_ASSERT_EQUAL_UINT32(30, p.regadoS);   // o de antes e o de depois da primeira pausa
+
+  SaidasSimples s2; Controlador c2(s2, configTeste()); c2.iniciar();
+  Retomada r;
+  agora = 0;
+  r.iniciar(p, 1005, agora);
+  TEST_ASSERT_EQUAL(EstadoRetomada::Descartada, r.estado());
+  TEST_ASSERT_TRUE(r.estavaPausada());
+  TEST_ASSERT_EQUAL(5, r.minutosSemEnergia());
+  TEST_ASSERT_FALSE(r.tick(c2, 3600000));
+  c2.tick(3600000);
+  TEST_ASSERT_EQUAL(0, s2.abertas);
+}
+
+void test_pausar_muda_o_ponto() {
+  SaidasSimples s; Controlador c(s, configTeste()); montarRega(c);
+  avancar(c, 2000 + 20000);
+  PontoSalvo antes = capturarPonto(c, 1000);
+  c.pausar();
+  PontoSalvo depois = capturarPonto(c, 1000);
+  TEST_ASSERT_FALSE(pontosIguais(antes, depois));
+}
+
 int main(int, char**) {
   UNITY_BEGIN();
   RUN_TEST(test_captura_setor_atual_e_fila);
@@ -212,5 +248,7 @@ int main(int, char**) {
   RUN_TEST(test_sem_relogio_retoma_mesmo_assim);
   RUN_TEST(test_ponto_vazio_invalido_ou_desligada);
   RUN_TEST(test_pontos_iguais_ignora_a_hora);
+  RUN_TEST(test_pausada_na_queda_nao_volta_a_regar);
+  RUN_TEST(test_pausar_muda_o_ponto);
   return UNITY_END();
 }

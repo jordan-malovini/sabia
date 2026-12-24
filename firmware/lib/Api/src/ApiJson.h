@@ -116,6 +116,11 @@ void mesclar(JsonVariant destino, JsonVariantConst origem);
 // Devolve nullptr se está tudo certo ou o motivo do erro.
 const char* validarConfig(JsonVariantConst cfg);
 
+// O endereço do Apps Script é como uma senha: sem sessão, a página recebe o campo
+// vazio e "driveUrlOculto". restaurarSegredos devolve o gravado se o PUT vier assim.
+void ocultarSegredos(JsonDocument& doc);
+void restaurarSegredos(JsonDocument& novo, JsonVariantConst antigo);
+
 // Tira da configuração o que o firmware aplica. Campos ausentes ficam no padrão.
 void lerAjustes(JsonVariantConst cfg, Ajustes& ajustes);
 

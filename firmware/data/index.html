@@ -395,7 +395,7 @@ function configPadrao() {
     ],
     retomada: { ativa: true, esperaMin: 10, limiteMin: 120, recuperar: true, recuperarMin: 180 },
     balancoHidrico: true, adiarPorChuva: true, chuvaAdiarMm: 5,
-    bomba: { usar: true, atrasoLigarS: 2, atrasoFecharS: 1, sobreposicaoS: 2, pausaEntreSetoresS: 3 },
+    bomba: { usar: true, atrasoLigarS: 2, atrasoFecharS: 1, sobreposicaoS: 2, pausaEntreSetoresS: 3, pausaMaxMin: 60 },
     setores,
     estacao: { et0: "internet", mmPorBasculada: 0.2, chuvaEfetivaMinMm: 2, capacidadeSoloMm: 40, latitude: null, longitude: null, ajusteTempC: 0, climaIntervaloMin: 10 },
     previsao: { vento: { ativo: false, limiteMs: 4, usarRajada: false, esperaMaxMin: 120, esperaExtraMaxMin: 180 }, chuva: { ativo: false, mm: 5, horas: 12, probPct: 70 } },
@@ -728,7 +728,7 @@ function abrirStatus() {
     ["Previsão do tempo", !s.previsao?.ativa ? "desligada (ou sem latitude e longitude)" : s.previsao.erro ? `falhou: ${s.previsao.erro}` : s.previsao.idadeMin == null ? "esperando a primeira consulta" : `atualizada há ${s.previsao.idadeMin} min`],
     ["Anemômetro", s.anemometro ? (e.clima.ventoFonte === "anemometro" ? `ok · ${num(e.clima.ventoMs)} m/s` : "ligado, esperando pulsos") : "desligado"],
     ["Ligado há", `${dias} d ${horas} h`],
-    ["Firmware", e.versao],
+    ["Firmware", s.firmwareConfirmaS == null ? e.versao : `${e.versao} · novo, em teste: confirma em ${minutos(s.firmwareConfirmaS)} min`],
   ];
   if (e.sessao?.senhaPadrao) linhas.push(["Senha da página", "ainda é a de fábrica: troque em Ajustes"]);
   $("#listaStatus").innerHTML = linhas.map(([a, b]) => `<div><span class="suave">${a}</span><span>${esc(b)}</span></div>`).join("");
@@ -796,7 +796,7 @@ function desenharDestaque() {
     : `<div class="fila"><span style="opacity:.8">Fila vazia</span></div>`;
   el.innerHTML = `
     <div class="info">
-      <p class="pequeno">${FASES[a.fase] || a.fase}${a.origem && a.origem !== "manual" && a.origem !== "fila" ? " · " + esc(a.origem) : ""}</p>
+      <p class="pequeno">${FASES[a.fase] || a.fase}${a.origem && a.origem !== "manual" && a.origem !== "fila" ? " · " + esc(a.origem) : ""}${a.paraEmS ? ` · para sozinha em ${minutos(a.paraEmS)} min` : ""}</p>
       <p style="font-size:20px;font-weight:600;margin:2px 0 8px">${esc(nomeSetor(a.setor))} · ${tipoSetor(a.setor)}</p>
       <div class="barra" role="progressbar" aria-valuenow="${feito}" aria-valuemin="0" aria-valuemax="100"><div style="width:${feito}%"></div></div>
       <div style="display:flex;justify-content:space-between;align-items:center;margin-top:8px;gap:8px;flex-wrap:wrap">
@@ -1235,7 +1235,8 @@ function htmlAjustes() {
       ${campoNumero("bomba.atrasoLigarS", "Bomba liga depois de a válvula abrir", "s", 'min="0" max="30" step="1"')}
       ${campoNumero("bomba.atrasoFecharS", "Válvula fecha depois de a bomba desligar", "s", 'min="0" max="30" step="1"')}
       ${campoNumero("bomba.sobreposicaoS", "Troca de setor: as duas válvulas abertas por", "s", 'min="0" max="30" step="1"', "A bomba fica ligada durante a troca.")}
-      ${campoNumero("bomba.pausaEntreSetoresS", "Pausa antes de religar a bomba", "s", 'min="0" max="120" step="1"')}`),
+      ${campoNumero("bomba.pausaEntreSetoresS", "Pausa antes de religar a bomba", "s", 'min="0" max="120" step="1"')}
+      ${campoNumero("bomba.pausaMaxMin", "Rega pausada para sozinha depois de", "min", 'min="5" max="240" step="5"', "Pausa esquecida deixa a válvula aberta e a fila presa. Passado esse tempo, ele para tudo e avisa por e-mail, se o alerta estiver ligado.")}`),
     grupo("Estação meteorológica", "calibração e solo", `
       ${campoNumero("estacao.mmPorBasculada", "Chuva por basculada", "mm", 'min="0.01" max="2" step="0.01"', "Valor da calibração com seringa.")}
       ${campoNumero("estacao.chuvaEfetivaMinMm", "Chuva mínima que conta", "mm", 'min="0" max="20" step="0.5"', "Chuvas menores que isso não entram no saldo.")}
@@ -1312,6 +1313,8 @@ function preencherAjustes() {
     const v = obter(r, el.dataset.cfg);
     if (el.type === "checkbox") el.checked = !!v; else el.value = v ?? "";
   });
+  const campoUrl = $('[data-cfg="registro.driveUrl"]', raiz);
+  if (campoUrl) campoUrl.placeholder = r.registro.driveUrlOculto ? "entre para ver" : "https://script.google.com/macros/s/…/exec";
   $$("[data-seg]", raiz).forEach(el => { const v = obter(r, el.dataset.seg); $$("button", el).forEach(b => b.classList.toggle("ativo", b.dataset.valor === v)); });
   $$("[data-dias]", raiz).forEach(el => { const v = obter(r, el.dataset.dias); $$("button", el).forEach(b => b.classList.toggle("ativo", !!v[b.dataset.i])); });
   r.setores.forEach((s, i) => {
@@ -1323,7 +1326,7 @@ function preencherAjustes() {
   if (e) $("#textoPausa").textContent = e.pausaChuvaDias
     ? `Regas em pausa por ${e.pausaChuvaDias} ${e.pausaChuvaDias === 1 ? "dia" : "dias"}. Use 0 para cancelar.`
     : "Nenhum programa começa durante a pausa. Ela termina sozinha. Use 0 para cancelar.";
-  if (e) $("#infoSistema").innerHTML = `<div><span class="suave">Firmware</span><span>${esc(e.versao)}</span></div>${e.compilado ? `<div><span class="suave">Compilado em</span><span>${esc(e.compilado)}</span></div>` : ""}<div><span class="suave">Endereço</span><span>${esc(e.sistema.ip)}</span></div>`;
+  if (e) $("#infoSistema").innerHTML = `<div><span class="suave">Firmware</span><span>${esc(e.versao)}${e.sistema.firmwareConfirmaS != null ? " · em teste" : ""}</span></div>${e.compilado ? `<div><span class="suave">Compilado em</span><span>${esc(e.compilado)}</span></div>` : ""}<div><span class="suave">Endereço</span><span>${esc(e.sistema.ip)}</span></div>`;
   const leitura = !estadoApp.logado;
   $("#avisoLeitura").classList.toggle("oculto", !leitura);
   $$("input,select,button:not(summary)", raiz).forEach(el => { if (!el.closest("summary")) el.disabled = leitura; });
@@ -1398,7 +1401,7 @@ function ligarAjustes(raiz) {
     const f = ev.target.files[0]; ev.target.value = "";
     if (!f || !exigirLogin()) return;
     if (/completo/i.test(f.name)) { toast("Use o firmware.bin, não o completo"); return; }
-    confirmar("Atualizar o firmware?", `${f.name} (${Math.round(f.size / 1024)} KB). A rega em andamento para e o controlador reinicia no fim.`, "Atualizar", () => {
+    confirmar("Atualizar o firmware?", `${f.name} (${Math.round(f.size / 1024)} KB). A rega em andamento para e o controlador reinicia no fim. Se o novo der erro nos primeiros 5 min, o anterior volta sozinho.`, "Atualizar", () => {
       const texto = $("#textoFirmware"), dados = new FormData();
       dados.append("firmware", f, f.name);
       const x = new XMLHttpRequest();
@@ -1427,6 +1430,7 @@ function preencherResumoSetores() {
 function exportarAjustes() {
   const c = structuredClone(estadoApp.config);
   c.rede.wifiSenha = ""; c.rede.apSenha = "";
+  delete c.registro.driveUrlOculto;
   const a = document.createElement("a");
   a.href = URL.createObjectURL(new Blob([JSON.stringify(c, null, 2)], { type: "application/json" }));
   a.download = `sabia-ajustes-${new Date().toISOString().slice(0, 10)}.json`; a.click();
@@ -1441,8 +1445,9 @@ function validarRascunho() {
   for (const [i, p] of r.programas.entries())
     for (const [st, s] of r.setores.entries())
       if ((p.minutos[st] || 0) > s.tempoMaxMin) return `Programa ${LETRAS[i]}: ${s.nome} passa do tempo máximo do setor (${s.tempoMaxMin} min).`;
-  if (r.registro.drive && !/^https:\/\//.test(r.registro.driveUrl)) return "Informe o endereço do Apps Script para usar o Drive.";
-  if (r.registro.alertas && !/^https:\/\//.test(r.registro.driveUrl)) return "Informe o endereço do Apps Script para usar o e-mail de alerta.";
+  const temUrl = r.registro.driveUrlOculto || /^https:\/\//.test(r.registro.driveUrl);
+  if (r.registro.drive && !temUrl) return "Informe o endereço do Apps Script para usar o Drive.";
+  if (r.registro.alertas && !temUrl) return "Informe o endereço do Apps Script para usar o e-mail de alerta.";
   const ns = $("#novaSenha").value; if (ns && ns.length < 6) return "A nova senha precisa de 6 caracteres ou mais.";
   return null;
 }
@@ -1479,7 +1484,7 @@ async function atualizar() {
     const logadoAntes = estadoApp.logado;
     estadoApp.estado = e; estadoApp.logado = !!e.sessao?.logado; estadoApp.ultimaAtualizacao = Date.now();
     // A sessão só se sabe com a primeira resposta: redesenha os Ajustes se ela mudou (sem apagar o que está sendo editado).
-    if (logadoAntes !== estadoApp.logado && !estadoApp.sujo) preencherSeAjustes();
+    if (logadoAntes !== estadoApp.logado && !estadoApp.sujo) { if (estadoApp.logado) await recarregarConfig(); preencherSeAjustes(); }
     if (estadoApp.pagina === "painel") desenharPainel();
   } catch { /* mantém os últimos dados; o topo mostra que estão velhos */ }
   desenharTopo();
@@ -1524,10 +1529,16 @@ window.addEventListener("beforeunload", ev => { if (estadoApp.sujo) { ev.prevent
 
 function preencherSeAjustes() { if (estadoApp.pagina === "ajustes") preencherAjustes(); }
 
+// Sem entrar, o controlador não manda o endereço do Drive: depois de entrar, pede os ajustes de novo.
+async function recarregarConfig() {
+  if (!estadoApp.config?.registro?.driveUrlOculto || estadoApp.sujo) return;
+  try { estadoApp.config = await api.config(); estadoApp.rascunho = structuredClone(estadoApp.config); } catch { /* fica o que já tinha */ }
+}
+
 async function entrar() {
   try {
     await api.entrar($("#senhaEntrar").value);
-    estadoApp.logado = true; $("#dlgEntrar").close(); toast("Entrou"); await atualizar(); preencherSeAjustes();
+    estadoApp.logado = true; $("#dlgEntrar").close(); toast("Entrou"); await recarregarConfig(); await atualizar(); preencherSeAjustes();
   } catch { $("#erroEntrar").classList.remove("oculto"); }
 }
 

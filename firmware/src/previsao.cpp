@@ -5,7 +5,7 @@
 // balanço. A previsão é consultada a cada 15 min e a ET0 a cada hora, só com o
 // Wi-Fi da casa e a latitude e a longitude preenchidas. Sem internet, os valores
 // ficam vazios, nada é segurado e a ET0 vem do sensor.
-// Roda na tarefa web: a consulta é feita sem a trava; só a cópia dos números a usa.
+// Roda na tarefa da nuvem: a consulta é feita sem a trava; só a cópia dos números a usa.
 
 #include <Arduino.h>
 #include <ArduinoJson.h>
@@ -30,7 +30,8 @@ static float ventoAgora = NAN, rajadaAgora = NAN;
 static float ventoH[HORAS], rajadaH[HORAS], chuvaH[HORAS], probH[HORAS];
 static uint8_t nHoras = 0;
 static uint32_t atualizadaMs = 0, proximaMs = 0, proximaEt0Ms = 0;
-static bool temDados = false, forcar = false, forcarEt0 = false;
+static bool temDados = false;
+static volatile bool forcar = false, forcarEt0 = false;  // pedidos pela página, lidos pela nuvem
 static char erro[64] = "";
 
 static float numero(JsonVariantConst v) { return v.is<float>() ? v.as<float>() : NAN; }
