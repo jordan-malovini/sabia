@@ -554,7 +554,7 @@ const demo = {
     } else if (c.acao === "dispensarAviso") {
       this.avisoPluv = false;
     } else if (c.acao === "testarAlerta" && !this.config.registro.alertas) {
-      throw new Error("Ligue o e-mail de alerta e salve antes");
+      throw new Error("Ligue os alertas e salve antes");
     }
     return { ok: true };
   },
@@ -721,7 +721,7 @@ function abrirStatus() {
       : (s.cartaoSd.naFlash ? "sem cartão SD, gravando na memória interna" : "ok") + (s.cartaoSd.usoPct != null ? ` · ${s.cartaoSd.usoPct}% usado` : "")],
     ["Google Drive", !s.drive.ativo ? "desativado" : s.drive.erro ? `falhou: ${s.drive.erro}`
       : s.drive.ultimoEnvio ? `enviado até ${s.drive.ultimoEnvio.split("-").reverse().join("/")}` : "ligado, ainda sem envio"],
-    ["E-mail de alerta", !s.alertas?.ativo ? "desligado" : s.alertas.erro ? `falhou: ${s.alertas.erro}`
+    ["Alertas", !s.alertas?.ativo ? "desligado" : s.alertas.erro ? `falhou: ${s.alertas.erro}`
       : s.alertas.sinalMin == null ? "ligado, esperando o primeiro sinal" : `ligado · último sinal há ${s.alertas.sinalMin} min`],
     ["Balanço hídrico", e.balancoAtivo ? "ajustando as regas" : estadoApp.config?.balancoHidrico ? "esperando um dia completo de temperatura e a latitude" : "desligado"],
     ["Relógio (RTC)", !s.rtc ? (s.horaInternet ? "sem resposta: usando a hora da internet (confira a ligação e reinicie)" : "sem resposta") : s.rtcSemBateria ? "parou numa queda de energia: troque a bateria (CR2032) e acerte a hora" : "ok"],
@@ -1227,16 +1227,16 @@ function htmlAjustes() {
     grupo("Queda de energia", "retomar e recuperar a rega", `
       ${campoInterruptor("retomada.ativa", "Retomar a rega quando a energia voltar", "O controlador guarda o setor, o tempo que falta e a fila.")}
       ${campoNumero("retomada.esperaMin", "Esperar antes de retomar", "min", 'min="1" max="60" step="1"', "Tudo fica desligado nesse tempo, para a rede estabilizar e a bomba não ligar e desligar.")}
-      ${campoNumero("retomada.limiteMin", "Não retomar se a energia ficou fora por mais de", "min", 'min="10" max="720" step="10"', "Evita regar fora de hora por causa de uma queda antiga.")}
+      ${campoNumero("retomada.limiteMin", "Não retomar se a energia ficou fora por mais de", "h", 'data-escala="60" min="0" max="72" step="any"', "0 = sem limite: retoma a qualquer hora em que a energia voltar.")}
       ${campoInterruptor("retomada.recuperar", "Fazer a rega que a queda impediu", "Se o horário passar com a energia fora, o programa começa quando ela voltar, depois da mesma espera.")}
-      ${campoNumero("retomada.recuperarMin", "Só se a energia voltar até quanto depois do horário", "min", 'min="10" max="720" step="10"', "180 min são 3 horas. Evita regar no calor do dia.")}`),
+      ${campoNumero("retomada.recuperarMin", "Só se a energia voltar até quanto depois do horário", "h", 'data-escala="60" min="0" max="24" step="any"', "0 = sem limite: faz a rega perdida do último dia mesmo que seja no calor. A janela de cada setor continua valendo.")}`),
     grupo("Bomba e sequência", "tempos de segurança", `
       ${campoInterruptor("bomba.usar", "Usar bomba", "Desligue se a água vem por gravidade ou da rede.")}
       ${campoNumero("bomba.atrasoLigarS", "Bomba liga depois de a válvula abrir", "s", 'min="0" max="30" step="1"')}
       ${campoNumero("bomba.atrasoFecharS", "Válvula fecha depois de a bomba desligar", "s", 'min="0" max="30" step="1"')}
       ${campoNumero("bomba.sobreposicaoS", "Troca de setor: as duas válvulas abertas por", "s", 'min="0" max="30" step="1"', "A bomba fica ligada durante a troca.")}
       ${campoNumero("bomba.pausaEntreSetoresS", "Pausa antes de religar a bomba", "s", 'min="0" max="120" step="1"')}
-      ${campoNumero("bomba.pausaMaxMin", "Rega pausada para sozinha depois de", "min", 'min="5" max="240" step="5"', "Pausa esquecida deixa a válvula aberta e a fila presa. Passado esse tempo, ele para tudo e avisa por e-mail, se o alerta estiver ligado.")}`),
+      ${campoNumero("bomba.pausaMaxMin", "Rega pausada para sozinha depois de", "min", 'min="5" max="240" step="5"', "Pausa esquecida deixa a válvula aberta e a fila presa. Passado esse tempo, ele para tudo e avisa, se os alertas estiverem ligados.")}`),
     grupo("Estação meteorológica", "calibração e solo", `
       ${campoNumero("estacao.mmPorBasculada", "Chuva por basculada", "mm", 'min="0.01" max="2" step="0.01"', "Valor da calibração com seringa.")}
       ${campoNumero("estacao.chuvaEfetivaMinMm", "Chuva mínima que conta", "mm", 'min="0" max="20" step="0.5"', "Chuvas menores que isso não entram no saldo.")}
@@ -1280,8 +1280,8 @@ function htmlAjustes() {
       ${campoTexto("registro.driveUrl", "Endereço do Apps Script", "text", "", 'placeholder="https://script.google.com/macros/s/…/exec"')}
       ${campoNumero("registro.envioHoras", "Enviar a cada", "horas", 'min="0.1" max="168" step="0.1"', "0,1 hora são 6 minutos. Manda os dias já encerrados; com menos de 24 h, cada envio leva também o dia de hoje até a hora.")}
       <div class="campo"><button class="chip" id="btnEnviarDrive" type="button">Enviar agora</button><p class="ajuda">Salve antes. Envia também o registro de hoje até o momento. O resultado aparece nos eventos.</p></div>
-      ${campoInterruptor("registro.alertas", "E-mail de alerta", "Avisa quando uma rega não acontece ou o controlador fica sem dar sinal. Usa o mesmo endereço, depois de atualizar o script (docs/drive.md).")}
-      <div class="campo"><button class="chip" id="btnTestarAlerta" type="button">Mandar e-mail de teste</button><p class="ajuda">Salve antes. O resultado aparece no seu e-mail e em "Tudo certo", no topo.</p></div>`),
+      ${campoInterruptor("registro.alertas", "Alertas (e-mail e Telegram)", "Avisa quando uma rega não acontece ou o controlador fica sem dar sinal. Usa o mesmo endereço, depois de atualizar o script (docs/drive.md). O Telegram é ligado no próprio script.")}
+      <div class="campo"><button class="chip" id="btnTestarAlerta" type="button">Mandar aviso de teste</button><p class="ajuda">Salve antes. O aviso chega no e-mail (e no Telegram, se ligado); uma falha aparece em "Tudo certo", no topo.</p></div>`),
     grupo("Display e encoder", "interface na caixa", `
       ${campoNumero("display.luzSegundos", "Tela apaga depois de", "s", 'min="0" max="600" step="5"', "0 deixa sempre acesa. O primeiro toque no botão só acende a tela. No ST7920, a luz de fundo fica acesa até ganhar um pino próprio.")}
       ${campoInterruptor("display.logoEmRepouso", "Em repouso, mostrar o logo e a hora", "Desligado, a tela fica em branco (com a luz de fundo acesa).")}
@@ -1311,7 +1311,9 @@ function preencherAjustes() {
   const r = estadoApp.rascunho, raiz = $("#formAjustes");
   $$("[data-cfg]", raiz).forEach(el => {
     const v = obter(r, el.dataset.cfg);
-    if (el.type === "checkbox") el.checked = !!v; else el.value = v ?? "";
+    // data-escala: o campo mostra em outra unidade (horas) o que é guardado em minutos.
+    if (el.type === "checkbox") el.checked = !!v;
+    else el.value = v != null && el.dataset.escala ? Math.round((v / el.dataset.escala) * 100) / 100 : v ?? "";
   });
   const campoUrl = $('[data-cfg="registro.driveUrl"]', raiz);
   if (campoUrl) campoUrl.placeholder = r.registro.driveUrlOculto ? "entre para ver" : "https://script.google.com/macros/s/…/exec";
@@ -1375,6 +1377,7 @@ function ligarAjustes(raiz) {
     if (el.dataset.cfg) {
       let v = el.type === "checkbox" ? el.checked : el.value;
       if (el.type === "number" || "num" in el.dataset) v = el.value === "" ? null : Number(el.value);
+      if (el.dataset.escala && v !== null) v = Math.round(v * Number(el.dataset.escala));
       if (el.type === "time" && v === "") v = null;
       definir(estadoApp.rascunho, el.dataset.cfg, v);
       if (el.dataset.cfg.endsWith(".nome") || el.dataset.cfg.endsWith(".duracaoMin")) preencherResumoSetores();
@@ -1447,7 +1450,7 @@ function validarRascunho() {
       if ((p.minutos[st] || 0) > s.tempoMaxMin) return `Programa ${LETRAS[i]}: ${s.nome} passa do tempo máximo do setor (${s.tempoMaxMin} min).`;
   const temUrl = r.registro.driveUrlOculto || /^https:\/\//.test(r.registro.driveUrl);
   if (r.registro.drive && !temUrl) return "Informe o endereço do Apps Script para usar o Drive.";
-  if (r.registro.alertas && !temUrl) return "Informe o endereço do Apps Script para usar o e-mail de alerta.";
+  if (r.registro.alertas && !temUrl) return "Informe o endereço do Apps Script para usar os alertas.";
   const ns = $("#novaSenha").value; if (ns && ns.length < 6) return "A nova senha precisa de 6 caracteres ou mais.";
   return null;
 }
@@ -1516,7 +1519,7 @@ document.addEventListener("click", ev => {
   else if (b.id === "btnSalvar") salvar();
   else if (b.id === "btnSoloCheio") { if (exigirLogin() && confirm("Pôr a água no solo de todos os setores em 100 %?")) enviar({ acao: "soloCheio" }, "Solo cheio: o balanço recomeçou."); }
   else if (b.id === "btnEnviarDrive") { if (exigirLogin()) enviar({ acao: "enviarDrive" }, "Envio pedido. Veja os eventos."); }
-  else if (b.id === "btnTestarAlerta") { if (exigirLogin()) enviar({ acao: "testarAlerta" }, "Teste pedido. Confira seu e-mail."); }
+  else if (b.id === "btnTestarAlerta") { if (exigirLogin()) enviar({ acao: "testarAlerta" }, "Teste pedido. Confira o e-mail."); }
   else if (b.id === "btnAvisoPluv") { if (exigirLogin()) enviar({ acao: "dispensarAviso" }); }
   else if (b.id === "btnDescartar") { estadoApp.sujo = false; estadoApp.rascunho = structuredClone(estadoApp.config); $("#novaSenha").value = ""; preencherAjustes(); $("#barraSalvar").classList.add("oculto"); }
   else if (b.dataset.passo) { const i = $("#dlgLigarMin"); i.value = Math.max(1, Math.min(Number(i.max) || 240, (Number(i.value) || 0) + Number(b.dataset.passo))); }

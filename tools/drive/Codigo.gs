@@ -10,17 +10,18 @@
  * Reenviar o mesmo dia não duplica: as linhas antigas daquele dia são
  * trocadas pelas novas.
  *
- * E-mail de alerta (opcional, rode instalarAlertas uma vez):
- * - POST ?alerta=1 com o texto no corpo: manda o texto por e-mail;
- * - POST ?vivo=1: sinal de vida, a cada 30 min. Se parar por HORAS_SEM_SINAL,
- *   sai um e-mail, e outro quando voltar. ?vivo=0 desliga essa conferência.
+ * Alertas por e-mail (opcional, rode instalarAlertas uma vez) e também pelo
+ * Telegram (opcional, rode instalarTelegram):
+ * - POST ?alerta=1 com o texto no corpo: manda o texto;
+ * - POST ?vivo=1&cada=5: sinal de vida, a cada 5 min. Se faltarem dois seguidos,
+ *   sai um aviso, e outro quando voltar. ?vivo=0 desliga essa conferência.
  *
  * Como instalar: docs/drive.md.
  */
 
 const PASTA = "SABIA";
 const EMAIL_DESTINO = "";  // vazio: o e-mail da conta que publicou o script
-const HORAS_SEM_SINAL = 3;
+const MINUTOS_SEM_SINAL_PADRAO = 180;  // firmware antigo, que não diz de quanto em quanto tempo manda o sinal
 const MAX_ALERTAS_POR_DIA = 12;
 const FUSO = "America/Sao_Paulo";
 const CABECALHO = ["dia", "tipo", "hora", "valor1", "valor2", "valor3", "valor4", "valor5", "valor6", "valor7"];
@@ -31,7 +32,7 @@ function doPost(e) {
     trava.waitLock(20000);
     const pedido = e.parameter || {};
     const texto = (e.postData && e.postData.contents) || "";
-    if (pedido.vivo !== undefined) return responder(receberSinal(pedido.vivo !== "0"));
+    if (pedido.vivo !== undefined) return responder(receberSinal(pedido.vivo !== "0", Number(pedido.cada) || 0));
     if (pedido.alerta !== undefined) return responder(receberAlerta(texto));
     const dia = String(pedido.dia || "");
     if (!/^\d{4}-\d{2}-\d{2}$/.test(dia)) return responder({ ok: false, erro: "dia invalido" });
@@ -50,50 +51,82 @@ function doPost(e) {
 }
 
 // ---------------------------------------------------------------------------
-// E-mail de alerta
+// Alertas
 // ---------------------------------------------------------------------------
 
 // Rode uma vez pelo editor (botão "Executar"): pede as autorizações, cria a
-// conferência de hora em hora e manda um e-mail de teste.
+// conferência a cada 5 minutos e manda um e-mail de teste.
 function instalarAlertas() {
+  criarConferencia();
+  mandarEmail("SABIA: alertas instalados",
+    "Este é o e-mail que vai receber os avisos do SABIÁ.\n" +
+    "Falta implantar a nova versão do script e ligar os alertas na página.");
+}
+
+// Rode pelo editor depois de guardar o token do bot na propriedade TELEGRAM_TOKEN
+// (Configurações do projeto > Propriedades do script) e de mandar um "oi" para o bot.
+// O token não vai no código, porque o código é público.
+function instalarTelegram() {
+  const guardado = PropertiesService.getScriptProperties();
+  const token = String(guardado.getProperty("TELEGRAM_TOKEN") || "").trim();
+  if (!token) throw new Error("Falta a propriedade TELEGRAM_TOKEN (Configurações do projeto > Propriedades do script).");
+  const conversa = chamarTelegram(token, "getUpdates", {}).result
+    .map(function (u) { return u.message && u.message.chat; })
+    .filter(function (c) { return c && c.type === "private"; })
+    .pop();
+  if (conversa) guardado.setProperty("TELEGRAM_CHAT", String(conversa.id));
+  else if (!guardado.getProperty("TELEGRAM_CHAT")) throw new Error("Nenhuma mensagem para o bot: abra o bot no Telegram, mande um oi e rode de novo.");
+  criarConferencia();
+  mandarTelegram("SABIA: avisos no Telegram instalados.");
+  if (conversa) console.log("Os avisos vão para " + (conversa.first_name || conversa.username || conversa.id));
+}
+
+function criarConferencia() {
   ScriptApp.getProjectTriggers().forEach(function (g) {
     if (g.getHandlerFunction() === "vigiar") ScriptApp.deleteTrigger(g);
   });
-  ScriptApp.newTrigger("vigiar").timeBased().everyHours(1).create();
-  mandarEmail("SABIA: alertas instalados",
-    "Este é o e-mail que vai receber os avisos do SABIÁ.\n" +
-    "Falta implantar a nova versão do script e ligar o \"E-mail de alerta\" na página.");
+  ScriptApp.newTrigger("vigiar").timeBased().everyMinutes(5).create();
 }
 
-// De hora em hora: o controlador parou de dar sinal?
+// A cada 5 minutos: o controlador parou de dar sinal?
 function vigiar() {
-  const guardado = PropertiesService.getScriptProperties();
-  if (!guardado.getProperty("monitorar") || guardado.getProperty("avisado")) return;
-  const ultimo = Number(guardado.getProperty("ultimoContato") || 0);
-  if (!ultimo || Date.now() - ultimo < HORAS_SEM_SINAL * 3600000) return;
-  mandarEmail("SABIA sem dar sinal",
-    "O controlador não fala com o Google desde " + dataHora(ultimo) + ".\n" +
-    "Pode ser falta de energia, internet fora ou o próprio controlador.\n" +
-    "Se choveu pouco, confira as regas.");
-  guardado.setProperty("avisado", "1");  // só depois de o e-mail sair: se falhar, tenta na próxima hora
+  const trava = LockService.getScriptLock();
+  trava.waitLock(20000);
+  try {
+    const guardado = PropertiesService.getScriptProperties();
+    if (!guardado.getProperty("monitorar") || guardado.getProperty("avisado")) return;
+    const ultimo = Number(guardado.getProperty("ultimoContato") || 0);
+    const cada = Number(guardado.getProperty("cada") || 0);
+    const limiteMin = cada > 0 ? 2 * cada + 2 : MINUTOS_SEM_SINAL_PADRAO;  // tolera um sinal perdido
+    if (!ultimo || Date.now() - ultimo < limiteMin * 60000) return;
+    avisar("SABIA sem dar sinal",
+      "O controlador não fala com o Google desde " + dataHora(ultimo) + ".\n" +
+      "Pode ser falta de energia, internet fora ou o próprio controlador.\n" +
+      "Se choveu pouco, confira as regas.");
+    guardado.setProperty("avisado", "1");  // só depois de o aviso sair: se falhar, tenta de novo
+  } finally {
+    trava.releaseLock();
+  }
 }
 
 // Qualquer contato do controlador conta. Se ele tinha sumido, avisa que voltou.
 function registrarContato() {
   const guardado = PropertiesService.getScriptProperties();
+  const antes = Number(guardado.getProperty("ultimoContato") || 0);
   guardado.setProperty("ultimoContato", String(Date.now()));
   if (!guardado.getProperty("avisado")) return;
   try {
-    mandarEmail("SABIA voltou a dar sinal",
-      "O controlador voltou a falar com o Google em " + dataHora(Date.now()) + ".\n" +
+    avisar("SABIA voltou a dar sinal",
+      "O controlador voltou a falar com o Google em " + dataHora(Date.now()) +
+      (antes ? ", depois de uns " + duracao(Date.now() - antes) : "") + ".\n" +
       "Confira na página se alguma rega ficou para trás.");
     guardado.deleteProperty("avisado");
   } catch (erro) {
-    console.error(erro);  // o envio do registro não pode falhar por causa do e-mail
+    console.error(erro);  // o envio do registro não pode falhar por causa do aviso
   }
 }
 
-function receberSinal(monitorar) {
+function receberSinal(monitorar, cada) {
   const guardado = PropertiesService.getScriptProperties();
   if (!monitorar) {
     guardado.deleteProperty("monitorar");
@@ -101,6 +134,8 @@ function receberSinal(monitorar) {
     return { ok: true };
   }
   guardado.setProperty("monitorar", "1");
+  if (cada > 0) guardado.setProperty("cada", String(cada));
+  else guardado.deleteProperty("cada");
   registrarContato();
   return { ok: true };
 }
@@ -119,15 +154,58 @@ function receberAlerta(texto) {
   const conta = String(guardado.getProperty("alertasDoDia") || "").split(":");
   const enviados = conta[0] === hoje ? Number(conta[1]) : 0;
   if (enviados >= MAX_ALERTAS_POR_DIA) return { ok: true, limite: true };
-  mandarEmail("SABIA: aviso do controlador", corpo + "\n\nDetalhes na página do SABIÁ, em Histórico.");
+  avisar("SABIA: aviso do controlador", corpo + "\n\nDetalhes na página do SABIÁ, em Histórico.");
   guardado.setProperty("alertaTexto", corpo);
   guardado.setProperty("alertaHora", String(agora));
   guardado.setProperty("alertasDoDia", hoje + ":" + (enviados + 1));
   return { ok: true };
 }
 
+// E-mail e, se configurado, Telegram. Só dá erro (para tentar de novo) se nenhum dos dois sair.
+function avisar(assunto, corpo) {
+  let noTelegram = false;
+  try {
+    noTelegram = mandarTelegram(assunto + "\n" + corpo);
+  } catch (erro) {
+    console.error(erro);
+  }
+  try {
+    mandarEmail(assunto, corpo);
+  } catch (erro) {
+    if (!noTelegram) throw erro;
+    console.error(erro);
+  }
+}
+
+// true se mandou; false se o Telegram não foi configurado.
+function mandarTelegram(texto) {
+  const guardado = PropertiesService.getScriptProperties();
+  const token = String(guardado.getProperty("TELEGRAM_TOKEN") || "").trim();
+  const chat = guardado.getProperty("TELEGRAM_CHAT");
+  if (!token || !chat) return false;
+  chamarTelegram(token, "sendMessage", { chat_id: chat, text: texto.slice(0, 4000) });  // o Telegram aceita até 4096
+  return true;
+}
+
+function chamarTelegram(token, metodo, dados) {
+  let resposta;
+  try {
+    resposta = JSON.parse(UrlFetchApp.fetch("https://api.telegram.org/bot" + token + "/" + metodo,
+      { method: "post", contentType: "application/json", payload: JSON.stringify(dados), muteHttpExceptions: true }).getContentText());
+  } catch (erro) {
+    throw new Error("Telegram sem resposta");  // o erro original traz o endereço, com o token
+  }
+  if (!resposta.ok) throw new Error("Telegram recusou: " + resposta.description);
+  return resposta;
+}
+
 function mandarEmail(assunto, corpo) {
   MailApp.sendEmail(EMAIL_DESTINO || Session.getEffectiveUser().getEmail(), assunto, corpo);
+}
+
+function duracao(ms) {
+  const min = Math.round(ms / 60000);
+  return min < 90 ? min + " min" : Math.round(min / 60) + " h";
 }
 
 function dataHora(ms) {

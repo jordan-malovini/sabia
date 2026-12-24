@@ -352,10 +352,11 @@ const char* validarConfig(JsonVariantConst c) {
   JsonVariantConst retomada = c["retomada"];
   if (!retomada["ativa"].is<bool>()) return "Queda de energia: falta dizer se a retomada está ligada";
   if (!inteiro(retomada["esperaMin"], 1, 60, n)) return "Queda de energia: espera fora da faixa (1 a 60 min)";
-  if (!inteiro(retomada["limiteMin"], 10, 720, n)) return "Queda de energia: limite fora da faixa (10 a 720 min)";
+  // Os dois prazos vão em minutos (a página mostra em horas); 0 = sem limite.
+  if (!inteiro(retomada["limiteMin"], 0, 4320, n) || (n > 0 && n < 10)) return "Queda de energia: limite fora da faixa (0 a 72 h)";
   if (!retomada["recuperar"].isNull() && !retomada["recuperar"].is<bool>()) return "Queda de energia: falta dizer se faz a rega perdida";
-  if (!retomada["recuperarMin"].isNull() && !inteiro(retomada["recuperarMin"], 10, 720, n))
-    return "Queda de energia: prazo da rega perdida fora da faixa (10 a 720 min)";
+  if (!retomada["recuperarMin"].isNull() && (!inteiro(retomada["recuperarMin"], 0, 1440, n) || (n > 0 && n < 10)))
+    return "Queda de energia: prazo da rega perdida fora da faixa (0 a 24 h)";
 
   JsonVariantConst rede = c["rede"];
   if (!texto(rede["wifiNome"], 0, 32)) return "Rede: nome do Wi-Fi longo demais";

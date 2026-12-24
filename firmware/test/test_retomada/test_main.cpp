@@ -233,6 +233,17 @@ void test_pausar_muda_o_ponto() {
   TEST_ASSERT_FALSE(pontosIguais(antes, depois));
 }
 
+void test_limite_zero_retoma_sempre() {
+  PontoSalvo p; p.n = 1; p.itens[0] = {4, 200}; p.minutoAbs = 1000;
+  ConfigRetomada cfg;
+  cfg.limiteMin = 0;
+  Retomada r(cfg);
+  r.iniciar(p, 1000 + 3 * 1440, agora);  // três dias sem energia
+  TEST_ASSERT_TRUE(r.aguardando());
+  r.iniciar(p, 900, agora);  // relógio voltou no tempo: continua sem confiar
+  TEST_ASSERT_EQUAL(EstadoRetomada::Descartada, r.estado());
+}
+
 int main(int, char**) {
   UNITY_BEGIN();
   RUN_TEST(test_captura_setor_atual_e_fila);
@@ -249,6 +260,7 @@ int main(int, char**) {
   RUN_TEST(test_ponto_vazio_invalido_ou_desligada);
   RUN_TEST(test_pontos_iguais_ignora_a_hora);
   RUN_TEST(test_pausada_na_queda_nao_volta_a_regar);
+  RUN_TEST(test_limite_zero_retoma_sempre);
   RUN_TEST(test_pausar_muda_o_ponto);
   return UNITY_END();
 }

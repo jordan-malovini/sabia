@@ -4,6 +4,11 @@ Formato: uma seção por versão, da mais nova para a mais antiga.
 
 ## [0.1] - em desenvolvimento
 
+### Prazos em horas e Telegram (24/12/2026)
+- Os prazos de queda de energia (retomar e fazer a rega perdida) agora são em horas, e 0 é sem limite.
+- Alertas também pelo Telegram (opcional, ligado no script do Drive).
+- Aviso de controlador sem sinal em cerca de 10 a 15 min (antes, 3 a 4 h): o sinal vai a cada 5 min.
+
 ### Segurança e firmeza (24/12/2026)
 - O tempo de rega pausada não conta mais como água aplicada. Pausa esquecida para tudo depois de 60 min (ajustável)
   e avisa; queda de energia durante a pausa não volta a regar.

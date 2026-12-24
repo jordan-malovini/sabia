@@ -650,6 +650,28 @@ void test_pausa_no_estado() {
   TEST_ASSERT_TRUE(doc["atual"]["paraEmS"].as<int>() > 3500 && doc["atual"]["paraEmS"].as<int>() <= 3540);
 }
 
+void test_prazos_da_queda_aceitam_zero_e_horas() {
+  JsonDocument doc;
+  configCompleta(doc);
+  Ajustes a;
+  doc["retomada"]["limiteMin"] = 0;
+  doc["retomada"]["recuperarMin"] = 0;
+  TEST_ASSERT_NULL(validarConfig(doc.as<JsonVariantConst>()));
+  lerAjustes(doc.as<JsonVariantConst>(), a);
+  TEST_ASSERT_EQUAL_UINT32(0, a.retomada.limiteMin);
+  TEST_ASSERT_EQUAL_UINT32(0, a.retomada.recuperarMin);
+  doc["retomada"]["limiteMin"] = 72 * 60;
+  doc["retomada"]["recuperarMin"] = 24 * 60;
+  TEST_ASSERT_NULL(validarConfig(doc.as<JsonVariantConst>()));
+  doc["retomada"]["limiteMin"] = 72 * 60 + 1;
+  TEST_ASSERT_NOT_NULL(validarConfig(doc.as<JsonVariantConst>()));
+  doc["retomada"]["limiteMin"] = 5;
+  TEST_ASSERT_NOT_NULL(validarConfig(doc.as<JsonVariantConst>()));
+  doc["retomada"]["limiteMin"] = 120;
+  doc["retomada"]["recuperarMin"] = 24 * 60 + 1;
+  TEST_ASSERT_NOT_NULL(validarConfig(doc.as<JsonVariantConst>()));
+}
+
 int main() {
   UNITY_BEGIN();
   RUN_TEST(test_hora_de_texto);
@@ -663,6 +685,7 @@ int main() {
   RUN_TEST(test_pausa_maxima_nos_ajustes);
   RUN_TEST(test_endereco_do_drive_so_para_quem_entrou);
   RUN_TEST(test_pausa_no_estado);
+  RUN_TEST(test_prazos_da_queda_aceitam_zero_e_horas);
   RUN_TEST(test_ler_ajustes);
   RUN_TEST(test_ler_vento_e_previsao);
   RUN_TEST(test_mesclar_completa_config_antiga);

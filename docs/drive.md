@@ -36,28 +36,38 @@ Na página do SABIÁ, em **Ajustes → Registro**:
 
 O toque em "Tudo certo", no topo da página, mostra até que dia o registro já foi enviado, ou o motivo da última falha.
 
-## E-mail de alerta
+## Alertas por e-mail e Telegram
 
-Pelo mesmo script, o SABIÁ manda um e-mail quando:
+Pelo mesmo script, o SABIÁ manda um e-mail (e uma mensagem no Telegram, se ligado) quando:
 
 - uma rega da agenda não acontece: a energia voltou tarde demais, a rega interrompida não foi retomada ou o setor caiu fora da janela de horário;
-- o controlador fica **3 horas sem dar sinal** (falta de energia, internet fora ou defeito), e de novo quando ele volta;
+- o controlador fica sem dar sinal (falta de energia, internet fora ou defeito), e de novo quando ele volta. O sinal vai a cada 5 min e o script confere a cada 5 min: o aviso sai cerca de 10 a 15 min depois;
 - uma rega fica pausada além do limite e é parada;
 - o controlador reinicia por erro do programa, a bateria do relógio está fraca ou um firmware novo falha e o anterior volta.
 
-Pulos de propósito (solo com água, chuva, previsão de chuva, pausa) não geram e-mail.
+Pulos de propósito (solo com água, chuva, previsão de chuva, pausa) não geram aviso.
 
 ### Ligar (uma vez)
 
 A ordem importa: se a nova versão for publicada antes de autorizar o envio de e-mail, o script para de receber os registros.
 
+Quem já tinha os alertas ligados faz os passos 1 a 3 de novo ao atualizar o script: é o passo 2 que troca a conferência para de 5 em 5 min.
+
 1. No [script.google.com](https://script.google.com), abra o projeto `SABIA`, apague o código e cole o `tools/drive/Codigo.gs` novo. Salve.
 2. No alto do editor, escolha a função `instalarAlertas` e clique em **Executar**. Autorize o que o Google pedir. Deve chegar o e-mail "SABIA: alertas instalados" (olhe também no spam).
 3. Clique em **Implantar → Gerenciar implantações**, no lápis, em "Versão" escolha **Nova versão** e clique em **Implantar**. O endereço continua o mesmo.
-4. Na página do SABIÁ, em **Ajustes → Registro e nuvem**, ligue "E-mail de alerta" e salve.
-5. Toque em **Mandar e-mail de teste**.
+4. Na página do SABIÁ, em **Ajustes → Registro e nuvem**, ligue "Alertas (e-mail e Telegram)" e salve.
+5. Toque em **Mandar aviso de teste**.
 
-Para mandar para outro e-mail, preencha `EMAIL_DESTINO` no começo do script (e publique uma nova versão). São no máximo 12 alertas por dia.
+Para mandar para outro e-mail, preencha `EMAIL_DESTINO` no começo do script (e publique uma nova versão). São no máximo 12 alertas por dia (os de "sem sinal" e "voltou" não entram na conta; o Google deixa mandar até 100 e-mails por dia numa conta comum).
+
+### Telegram (opcional)
+
+1. No Telegram, fale com o **@BotFather**, mande `/newbot` e siga as perguntas. Ele devolve um **token**. O token é uma senha: não mande para ninguém nem ponha no código.
+2. Abra a conversa com o seu bot novo e toque em **Iniciar** (ou mande um "oi").
+3. No editor do script, em **Configurações do projeto** (engrenagem) → **Propriedades do script**, adicione a propriedade `TELEGRAM_TOKEN` com o token e salve.
+4. Volte ao editor, escolha a função `instalarTelegram` e clique em **Executar**. Autorize o acesso a um serviço externo. Deve chegar "SABIA: avisos no Telegram instalados." no Telegram.
+5. Publique uma **nova versão** da implantação, como no passo 3 acima.
 
 ## Painel no computador
 
