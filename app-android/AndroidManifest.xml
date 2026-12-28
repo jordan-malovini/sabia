@@ -3,6 +3,8 @@
     package="io.github.jordanmalovini.sabia">
 
   <uses-permission android:name="android.permission.INTERNET" />
+  <!-- Para saber se já havia uma VPN ligada antes de o app ligar o Tailscale. -->
+  <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
 
   <!-- Para saber se o Tailscale está instalado (Android 11+). -->
   <queries>
@@ -27,5 +29,8 @@
         <category android:name="android.intent.category.LAUNCHER" />
       </intent-filter>
     </activity>
+
+    <!-- Desliga o Tailscale depois que a pessoa sai do app. -->
+    <service android:name=".Desligador" android:exported="false" />
   </application>
 </manifest>

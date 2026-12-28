@@ -7,6 +7,9 @@ import android.content.SharedPreferences;
 import android.content.pm.PackageManager;
 import android.graphics.Typeface;
 import android.graphics.drawable.GradientDrawable;
+import android.net.ConnectivityManager;
+import android.net.Network;
+import android.net.NetworkCapabilities;
 import android.net.Uri;
 import android.os.Bundle;
 import android.os.SystemClock;
@@ -38,12 +41,12 @@ import java.io.IOException;
 import java.io.OutputStream;
 
 /**
- * O app do Sabiá: acha o controlador (no Wi-Fi de casa ou ligando o Tailscale)
- * e mostra a página dele. Todas as funções continuam na página, então o app
- * quase nunca precisa mudar.
+ * O app do Sabiá: acha o controlador (no Wi-Fi de casa ou ligando o Tailscale),
+ * mostra a página dele e, na saída, desliga o Tailscale que tiver ligado.
+ * Todas as funções continuam na página, então o app quase nunca precisa mudar.
  */
 public class Principal extends Activity {
-  private static final String TAILSCALE = "com.tailscale.ipn";
+  static final String TAILSCALE = "com.tailscale.ipn";
   private static final String CONECTAR_TAILSCALE = "com.tailscale.ipn.CONNECT_VPN";
   private static final int PEDIDO_ARQUIVO = 1;
   private static final int PEDIDO_SALVAR = 2;
@@ -66,11 +69,14 @@ public class Principal extends Activity {
   private String aberto;             // endereço carregado na página
   private ValueCallback<Uri[]> retornoArquivo;
   private byte[] paraSalvar;
+  private boolean saidaEsperada;     // abrimos outra tela e a pessoa vai voltar
 
   @Override
   protected void onCreate(Bundle salvo) {
     super.onCreate(salvo);
     ajustes = getSharedPreferences("sabia", MODE_PRIVATE);
+    Desligador.religar = false;
+    if (!temVpn()) ajustes.edit().putBoolean(Desligador.LIGUEI, false).apply();  // anotação velha
     montar();
     if (ajustes.getString("tailscale", "").isEmpty() && ajustes.getString("casa", "").isEmpty()) {
       mostrarAjuste();
@@ -138,6 +144,10 @@ public class Principal extends Activity {
       public void run() {
         if (minha != tentativa) return;
         situacao.setText("Ligando o Tailscale…");
+        // Anota se quem está ligando é o app: só nesse caso ele desliga depois.
+        boolean acabamosDeDesligar = Desligador.desligadoEm > 0
+            && SystemClock.elapsedRealtime() - Desligador.desligadoEm < 10000;
+        if (acabamosDeDesligar || !temVpn()) ajustes.edit().putBoolean(Desligador.LIGUEI, true).apply();
         try {
           startActivity(new Intent(CONECTAR_TAILSCALE).setPackage(TAILSCALE));
         } catch (ActivityNotFoundException e) {  // Tailscale antigo: só aceita o aviso em segundo plano
@@ -147,6 +157,15 @@ public class Principal extends Activity {
         }
       }
     });
+  }
+
+  private boolean temVpn() {
+    ConnectivityManager redes = (ConnectivityManager) getSystemService(CONNECTIVITY_SERVICE);
+    for (Network rede : redes.getAllNetworks()) {
+      NetworkCapabilities c = redes.getNetworkCapabilities(rede);
+      if (c != null && c.hasTransport(NetworkCapabilities.TRANSPORT_VPN)) return true;
+    }
+    return false;
   }
 
   private void achou(final int minha, final String endereco, final Sabia.Resposta r) {
@@ -331,6 +350,7 @@ public class Principal extends Activity {
   private void abrirTailscale(boolean instalado) {
     Intent i = instalado ? getPackageManager().getLaunchIntentForPackage(TAILSCALE) : null;
     if (i == null) i = new Intent(Intent.ACTION_VIEW, Uri.parse("https://play.google.com/store/apps/details?id=" + TAILSCALE));
+    saidaEsperada = true;  // foi mexer no Tailscale: não desligar enquanto isso
     abrirFora(i);
   }
 
@@ -429,6 +449,7 @@ public class Principal extends Activity {
         retornoArquivo = retorno;
         Intent i = new Intent(Intent.ACTION_GET_CONTENT).addCategory(Intent.CATEGORY_OPENABLE).setType("*/*");
         try {
+          saidaEsperada = true;
           startActivityForResult(Intent.createChooser(i, "Escolher arquivo"), PEDIDO_ARQUIVO);
         } catch (ActivityNotFoundException e) {
           retornoArquivo = null;
@@ -479,6 +500,7 @@ public class Principal extends Activity {
     Intent i = new Intent(Intent.ACTION_CREATE_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE).setType(mime);
     i.putExtra(Intent.EXTRA_TITLE, nome);
     try {
+      saidaEsperada = true;
       startActivityForResult(i, PEDIDO_SALVAR);
     } catch (ActivityNotFoundException e) {
       aviso("Este celular não tem onde salvar arquivos.");
@@ -540,8 +562,33 @@ public class Principal extends Activity {
   // ---------------------------------------------------------------------
 
   @Override
+  protected void onStart() {
+    super.onStart();
+    avisarDesligador(null);  // voltou: cancela o desligamento marcado
+    if (Desligador.religar) {
+      Desligador.religar = false;
+      if (tela == Tela.PAGINA || tela == Tela.ERRO) conectar();
+    }
+  }
+
+  @Override
+  protected void onStop() {
+    if (!saidaEsperada) avisarDesligador(Desligador.SAIU);
+    super.onStop();
+  }
+
+  private void avisarDesligador(String acao) {
+    try {
+      startService(new Intent(this, Desligador.class).setAction(acao));
+    } catch (IllegalStateException e) {  // o Android não deixou esperar: desliga já
+      if (acao != null) Desligador.desligar(this);
+    }
+  }
+
+  @Override
   protected void onResume() {
     super.onResume();
+    saidaEsperada = false;
     pagina.onResume();
     if (tela == Tela.PAGINA) conferirPagina();
     else if (tela == Tela.ERRO) conferirCaladinho();
@@ -559,10 +606,11 @@ public class Principal extends Activity {
     if (tela == Tela.AJUSTE && aberto != null) {  // veio da página: volta para ela
       tentativa++;
       abrirPagina(aberto);
+      conferirPagina();  // o Tailscale pode ter desligado enquanto estava aqui
       return;
     }
     if (tela != Tela.PAGINA) {
-      super.onBackPressed();
+      sair();
       return;
     }
     // "Voltar" fecha primeiro uma janelinha da página.
@@ -577,7 +625,8 @@ public class Principal extends Activity {
         });
   }
 
-  private void sair() {
+  private void sair() {  // "voltar" até fora do app: desliga sem esperar
+    Desligador.desligar(this);
     super.onBackPressed();
   }
 }

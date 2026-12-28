@@ -5,6 +5,11 @@ Um toque no ícone e a página do controlador abre, em casa ou longe:
 1. Se o celular alcança o controlador pelo Wi-Fi de casa, abre direto.
 2. Se não, o app manda o Tailscale ligar (sem abrir a tela dele) e espera o controlador responder.
 
+Ao sair, o app desliga o Tailscale, mas só se foi ele que ligou:
+
+- arrastando o app para fora dos recentes, ou voltando até sair, desliga na hora;
+- indo para a tela inicial ou outro app, desliga uns 30 segundos depois (voltando antes, nada muda).
+
 Tudo o que se faz continua sendo a página do Sabiá. Por isso o app quase nunca precisa mudar.
 
 ## Instalar
@@ -24,6 +29,7 @@ Para trocar o endereço depois: **Ajustes > Sistema > Trocar o endereço no app*
 - Alguns celulares matam apps em segundo plano: tire o Tailscale da economia de bateria.
 - Sem app nenhum, outra opção é o Android deixar a VPN do Tailscale **sempre ligada**
   (Configurações > Rede > VPN > Tailscale) e criar um atalho da página na tela inicial.
+  Nesse modo o Android não deixa a VPN desligar ao sair.
 
 ## Montar no computador
 
