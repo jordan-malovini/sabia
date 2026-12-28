@@ -60,10 +60,22 @@ enum class Resultado : uint8_t {
   SetorDesativado,
 };
 
+// Resultado de mexer numa rega em andamento (ordem da fila ou tempo).
+enum class Mudanca : uint8_t {
+  Feita,
+  ForaDaFila,  // o setor não está regando nem esperando
+  EmTroca,     // as válvulas estão no meio de uma troca: tentar em seguida
+  NoLimite,    // já é o que se pediu: no mínimo, no máximo, na ponta da fila ou regando
+};
+
+// Menos tempo, pela página ou pela tela, para em 1 minuto: para encerrar há o "pular".
+constexpr uint32_t MINIMO_AJUSTE_S = 60;
+
 struct Pedido {
   uint8_t setor;
   uint32_t duracaoS;
   bool automatico;  // veio da agenda: setor de aspersão pode esperar o vento
+  uint32_t antesS;  // já regado antes de voltar para a fila (conta no tempo máximo)
 };
 
 class Controlador {
@@ -88,6 +100,18 @@ class Controlador {
   void pular();                 // encerra o setor atual e segue a fila (sem desligar a bomba)
   bool parar(uint8_t setor);    // encerra ou tira da fila um setor
   void pararTudo();             // esvazia a fila e encerra o setor atual
+
+  // Mexer na rega em andamento sem desligar a bomba.
+  // regarAgora: um setor da fila passa na frente; o que estava regando volta para
+  // o começo da fila com o tempo que faltava.
+  Mudanca regarAgora(uint8_t setor);
+  Mudanca mover(uint8_t setor, int passos);           // sobe (negativo) ou desce na fila
+  Mudanca ajustarTempo(uint8_t setor, int32_t deltaS);  // mais ou menos tempo, até o máximo do setor
+  // O que vai faltar depois de um ajuste, sem aplicar (a tela mostra antes).
+  // 0 se o setor não está regando nem na fila.
+  uint32_t faltaComAjuste(uint8_t setor, int32_t deltaS) const;
+  uint32_t revisao() const { return revisao_; }       // muda a cada ordem ou tempo alterado
+  uint8_t consumirTrocaNaHora();                      // setor que passou na frente, uma vez; 0 se nenhum
 
   // Vento forte: setores de aspersão de rega automática não começam; os outros
   // passam na frente. Se só sobram eles, tudo fica desligado esperando.
@@ -115,8 +139,13 @@ class Controlador {
   Pedido itemFila(size_t indice) const;
 
  private:
-  bool naFila(uint8_t setor) const;
+  int indiceNaFila(uint8_t setor) const;  // -1 se não está
   void removerDaFila(size_t indice);
+  void inserirNaFila(size_t indice, const Pedido& pedido);
+  bool atualAtivo() const;  // o setor atual ainda tem o que regar (abrindo, regando ou pausado)
+  uint32_t maximoS(uint8_t setor) const;
+  // Quanto falta e quanto já regou do setor que rega, do que está entrando ou de um da fila.
+  bool situacaoDoTempo(uint8_t setor, uint32_t& falta, uint32_t& regado) const;
   void iniciarProximo(uint32_t agoraMs, size_t indice);
   int proximoLiberado() const;  // índice na fila do primeiro que pode começar; -1 se nenhum
   bool segurado(const Pedido& p) const;
@@ -129,14 +158,16 @@ class Controlador {
   Estado estado_ = Estado::Ocioso;
   uint32_t inicioEstadoMs_ = 0;
   uint32_t ultimoTickMs_ = 0;
-  Pedido atual_ = {0, 0, false};
-  Pedido proximo_ = {0, 0, false};   // setor que está entrando, durante a troca
+  Pedido atual_ = {0, 0, false, 0};
+  Pedido proximo_ = {0, 0, false, 0};  // setor que está entrando, durante a troca
   bool encerrar_ = false;     // encerrar o setor atual
   bool pularProximo_ = false; // encerrar o setor que está entrando, assim que entrar
   bool abortar_ = false;      // parar tudo
   bool segurarAspersao_ = false;
   uint32_t regadoAntesS_ = 0;  // o que o setor atual regou antes das pausas
   bool pausaVencida_ = false;
+  uint32_t revisao_ = 0;
+  uint8_t trocaNaHora_ = 0;
 
   Pedido fila_[CAPACIDADE_FILA] = {};
   size_t tamanho_ = 0;

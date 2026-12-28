@@ -603,6 +603,17 @@ static const char* motivo(Resultado r) {
   return "Não foi possível";
 }
 
+// Ordem da fila e tempo mudados com a rega em andamento.
+static const char* motivo(Mudanca m, const char* noLimite) {
+  switch (m) {
+    case Mudanca::Feita: return nullptr;
+    case Mudanca::ForaDaFila: return "Esse setor não está regando nem na fila";
+    case Mudanca::EmTroca: return "Trocando de setor: tente de novo em instantes";
+    case Mudanca::NoLimite: return noLimite;
+  }
+  return "Não foi possível";
+}
+
 // Executa o comando com a trava fechada. Devolve nullptr ou o motivo da recusa.
 static const char* executarComando(JsonVariantConst c) {
   const char* acao = c["acao"] | "";
@@ -617,6 +628,25 @@ static const char* executarComando(JsonVariantConst c) {
   if (strcmp(acao, "parar") == 0) {
     if (setor < 1 || setor > NUM_SETORES) return "Setor inválido";
     return controlador.parar(static_cast<uint8_t>(setor)) ? nullptr : "Esse setor não está regando nem na fila";
+  }
+  if (strcmp(acao, "regarAgora") == 0) {
+    if (setor < 1 || setor > NUM_SETORES) return "Setor inválido";
+    return motivo(controlador.regarAgora(static_cast<uint8_t>(setor)), "Esse setor já está regando");
+  }
+  if (strcmp(acao, "mover") == 0) {
+    long posicoes = c["posicoes"] | 0L;
+    if (setor < 1 || setor > NUM_SETORES) return "Setor inválido";
+    if (posicoes == 0 || posicoes < -static_cast<long>(NUM_SETORES) || posicoes > static_cast<long>(NUM_SETORES)) {
+      return "Posição inválida";
+    }
+    return motivo(controlador.mover(static_cast<uint8_t>(setor), static_cast<int>(posicoes)), "Já está na ponta da fila");
+  }
+  if (strcmp(acao, "ajustarTempo") == 0) {
+    long minutos = c["minutos"] | 0L;
+    if (setor < 1 || setor > NUM_SETORES) return "Setor inválido";
+    if (minutos == 0 || minutos < -240 || minutos > 240) return "O ajuste deve ser de -240 a 240 min";
+    return motivo(controlador.ajustarTempo(static_cast<uint8_t>(setor), static_cast<int32_t>(minutos) * 60),
+                  minutos < 0 ? "Já está no mínimo de 1 min" : "Já está no tempo máximo do setor");
   }
   if (strcmp(acao, "enviarDrive") == 0) return drivePedirEnvio();
   if (strcmp(acao, "testarAlerta") == 0) return alertasTestar();

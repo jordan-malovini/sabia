@@ -5,6 +5,7 @@
 
 #include "Controlador.h"
 #include "Medidor.h"
+#include "Retomada.h"
 
 using namespace sabia;
 
@@ -518,6 +519,232 @@ void test_medidor_nao_conta_a_pausa() {
   TEST_ASSERT_TRUE(medido[5] >= 29 && medido[5] <= 35);
 }
 
+// ----- Trocar a ordem e o tempo com a rega em andamento -----
+
+void test_regar_agora_sem_desligar_a_bomba() {
+  SaidasFalsas s;
+  Controlador c(s, configTeste());
+  MedidorRega m;
+  c.iniciar();
+  c.pedir(1, 60);
+  c.pedir(2, 30);
+  c.pedir(3, 30);
+  c.tick(agora);
+  avancar(c, 2000 + 20000);  // 20 s regando o 1
+  uint32_t revisao = c.revisao();
+  TEST_ASSERT_EQUAL(Mudanca::Feita, c.regarAgora(3));
+  TEST_ASSERT_TRUE(c.revisao() != revisao);
+  TEST_ASSERT_EQUAL(3, c.consumirTrocaNaHora());
+  TEST_ASSERT_EQUAL(0, c.consumirTrocaNaHora());  // avisa uma vez só
+  TEST_ASSERT_EQUAL(Estado::Trocando, c.estado());
+  TEST_ASSERT_TRUE(s.valvulas[1] && s.valvulas[3] && s.bombaLigada);
+  // Se a energia cair agora, volta com o 3 e depois o que falta do 1.
+  PontoSalvo p = capturarPonto(c, 0);
+  TEST_ASSERT_EQUAL(3, p.n);
+  TEST_ASSERT_EQUAL(3, p.itens[0].setor);
+  TEST_ASSERT_EQUAL(1, p.itens[1].setor);
+  TEST_ASSERT_EQUAL_UINT32(40, p.itens[1].duracaoS);
+  avancar(c, 2000);
+  TEST_ASSERT_EQUAL(3, c.setorAtivo());
+  TEST_ASSERT_FALSE(s.valvulas[1]);
+  TEST_ASSERT_EQUAL(2, c.tamanhoFila());
+  TEST_ASSERT_EQUAL(1, c.itemFila(0).setor);
+  TEST_ASSERT_EQUAL_UINT32(40, c.itemFila(0).duracaoS);
+  TEST_ASSERT_EQUAL_UINT32(20, c.itemFila(0).antesS);
+  TEST_ASSERT_EQUAL(2, c.itemFila(1).setor);
+  avancar(c, 30000 + 2000);  // acaba o 3, volta o 1
+  TEST_ASSERT_EQUAL(1, c.setorAtivo());
+  avancar(c, 40000 + 2000);
+  TEST_ASSERT_EQUAL(2, c.setorAtivo());
+  TEST_ASSERT_EQUAL(1, s.partidas);  // a bomba ligou uma vez só
+  TEST_ASSERT_EQUAL(2, s.aberturas[1]);
+}
+
+void test_regar_agora_com_a_rega_pausada() {
+  SaidasFalsas s;
+  Controlador c(s, configTeste());
+  c.iniciar();
+  c.pedir(1, 60);
+  c.pedir(2, 30);
+  c.tick(agora);
+  avancar(c, 2000 + 15000);
+  c.pausar();
+  TEST_ASSERT_EQUAL(Mudanca::Feita, c.regarAgora(2));
+  TEST_ASSERT_EQUAL(Estado::Pausado, c.estado());
+  TEST_ASSERT_EQUAL(2, c.setorAtivo());
+  TEST_ASSERT_TRUE(s.valvulas[2]);
+  TEST_ASSERT_FALSE(s.valvulas[1]);
+  TEST_ASSERT_FALSE(s.bombaLigada);
+  TEST_ASSERT_EQUAL_UINT32(0, c.regadoS());
+  TEST_ASSERT_EQUAL_UINT32(30, c.restanteS());
+  TEST_ASSERT_EQUAL_UINT32(45, c.itemFila(0).duracaoS);
+  c.retomar();
+  avancar(c, 2000 + 30000 + 2000);
+  TEST_ASSERT_EQUAL(1, c.setorAtivo());
+  TEST_ASSERT_TRUE(s.bombaLigada);
+}
+
+void test_regar_agora_antes_de_a_bomba_ligar() {
+  SaidasFalsas s;
+  Controlador c(s, configTeste());
+  c.iniciar();
+  c.pedir(1, 60);
+  c.pedir(2, 30);
+  c.tick(agora);
+  avancar(c, 1000);
+  TEST_ASSERT_EQUAL(Mudanca::Feita, c.regarAgora(2));
+  TEST_ASSERT_EQUAL(Estado::AbrindoValvula, c.estado());
+  TEST_ASSERT_TRUE(s.valvulas[2]);
+  TEST_ASSERT_FALSE(s.valvulas[1]);
+  avancar(c, 1900);
+  TEST_ASSERT_FALSE(s.bombaLigada);  // a válvula nova ganha o tempo dela para abrir
+  avancar(c, 200);
+  TEST_ASSERT_TRUE(s.bombaLigada);
+  TEST_ASSERT_EQUAL(1, c.itemFila(0).setor);
+  TEST_ASSERT_EQUAL_UINT32(60, c.itemFila(0).duracaoS);
+}
+
+void test_regar_agora_recusa() {
+  SaidasFalsas s;
+  Controlador c(s, configTeste());
+  c.iniciar();
+  c.pedir(1, 5);
+  c.pedir(2, 30);
+  c.pedir(3, 30);
+  c.tick(agora);
+  TEST_ASSERT_EQUAL(Mudanca::NoLimite, c.regarAgora(1));    // já é o da vez
+  TEST_ASSERT_EQUAL(Mudanca::ForaDaFila, c.regarAgora(7));
+  TEST_ASSERT_EQUAL(Mudanca::ForaDaFila, c.regarAgora(0));
+  avancar(c, 2000 + 5000 + 500);  // trocando do 1 para o 2
+  TEST_ASSERT_EQUAL(Estado::Trocando, c.estado());
+  TEST_ASSERT_EQUAL(Mudanca::EmTroca, c.regarAgora(3));
+  TEST_ASSERT_EQUAL(Mudanca::EmTroca, c.mover(2, 1));
+  TEST_ASSERT_EQUAL(Mudanca::NoLimite, c.regarAgora(2));
+}
+
+void test_regar_agora_nao_espera_o_vento() {
+  SaidasFalsas s;
+  Config cfg = configTeste();
+  cfg.aspersao[0] = true;
+  Controlador c(s, cfg);
+  c.iniciar();
+  c.segurarAspersao(true);
+  c.pedir(2, 30, true);
+  c.pedir(1, 30, true);
+  c.tick(agora);
+  TEST_ASSERT_EQUAL(2, c.setorAtivo());
+  avancar(c, 5000);
+  TEST_ASSERT_EQUAL(Mudanca::Feita, c.regarAgora(1));
+  avancar(c, 2000);
+  TEST_ASSERT_EQUAL(1, c.setorAtivo());
+  TEST_ASSERT_EQUAL(1, s.partidas);
+}
+
+void test_mover_na_fila() {
+  SaidasFalsas s;
+  Controlador c(s, configTeste());
+  c.iniciar();
+  for (uint8_t st = 1; st <= 4; st++) c.pedir(st, 30);
+  c.tick(agora);
+  TEST_ASSERT_EQUAL(Mudanca::Feita, c.mover(4, -1));  // 2 4 3
+  TEST_ASSERT_EQUAL(4, c.itemFila(1).setor);
+  TEST_ASSERT_EQUAL(Mudanca::NoLimite, c.mover(2, -1));
+  TEST_ASSERT_EQUAL(Mudanca::Feita, c.mover(2, 8));   // para o fim: 4 3 2
+  TEST_ASSERT_EQUAL(4, c.itemFila(0).setor);
+  TEST_ASSERT_EQUAL(3, c.itemFila(1).setor);
+  TEST_ASSERT_EQUAL(2, c.itemFila(2).setor);
+  TEST_ASSERT_EQUAL(Mudanca::NoLimite, c.mover(2, 1));
+  TEST_ASSERT_EQUAL(Mudanca::ForaDaFila, c.mover(1, 1));  // o que está regando não se move
+  TEST_ASSERT_EQUAL(Mudanca::ForaDaFila, c.mover(8, 1));
+}
+
+void test_ajustar_o_tempo_do_setor_regando() {
+  SaidasFalsas s;
+  Controlador c(s, configTeste());  // máximo 600 s
+  c.iniciar();
+  c.pedir(1, 120);
+  c.pedir(2, 30);
+  c.tick(agora);
+  avancar(c, 2000 + 30000);  // 30 s regando: faltam 90
+  TEST_ASSERT_EQUAL(Mudanca::Feita, c.ajustarTempo(1, 60));
+  TEST_ASSERT_EQUAL_UINT32(150, c.restanteS());
+  TEST_ASSERT_EQUAL(Mudanca::Feita, c.ajustarTempo(1, -120));  // para em 1 min
+  TEST_ASSERT_EQUAL_UINT32(60, c.restanteS());
+  TEST_ASSERT_EQUAL(Mudanca::NoLimite, c.ajustarTempo(1, -60));
+  TEST_ASSERT_EQUAL(Mudanca::Feita, c.ajustarTempo(1, 3600));  // corta no máximo do setor
+  TEST_ASSERT_EQUAL_UINT32(570, c.restanteS());
+  TEST_ASSERT_EQUAL(Mudanca::NoLimite, c.ajustarTempo(1, 60));
+  TEST_ASSERT_EQUAL_UINT32(30, c.regadoS());
+  avancar(c, 569000);
+  TEST_ASSERT_EQUAL(1, c.setorAtivo());
+  avancar(c, 3000);
+  TEST_ASSERT_EQUAL(2, c.setorAtivo());
+  TEST_ASSERT_EQUAL(Mudanca::ForaDaFila, c.ajustarTempo(1, 60));
+}
+
+void test_ajustar_o_tempo_com_pausa_e_antes_da_bomba() {
+  SaidasFalsas s;
+  Controlador c(s, configTeste());
+  c.iniciar();
+  c.pedir(1, 300);
+  c.tick(agora);
+  TEST_ASSERT_EQUAL(Mudanca::Feita, c.ajustarTempo(1, 60));  // abrindo a válvula
+  TEST_ASSERT_EQUAL_UINT32(360, c.restanteS());
+  avancar(c, 2000 + 100000);
+  c.pausar();
+  TEST_ASSERT_EQUAL(Mudanca::Feita, c.ajustarTempo(1, -60));  // pausado
+  TEST_ASSERT_EQUAL_UINT32(200, c.restanteS());
+  c.retomar();
+  avancar(c, 2000 + 50000);
+  TEST_ASSERT_EQUAL(Mudanca::Feita, c.ajustarTempo(1, 3600));
+  TEST_ASSERT_EQUAL_UINT32(450, c.restanteS());  // 600 de máximo menos 150 já regados
+  TEST_ASSERT_EQUAL_UINT32(150, c.regadoS());
+}
+
+void test_ajuste_perto_do_fim_nao_aumenta_ao_tirar() {
+  SaidasFalsas s;
+  Controlador c(s, configTeste());
+  c.iniciar();
+  c.pedir(1, 30);
+  c.tick(agora);
+  avancar(c, 2000 + 10000);  // faltam 20 s
+  TEST_ASSERT_EQUAL(Mudanca::NoLimite, c.ajustarTempo(1, -60));
+  TEST_ASSERT_EQUAL_UINT32(20, c.restanteS());
+}
+
+void test_ajustar_o_tempo_na_fila_depois_de_trocar() {
+  SaidasFalsas s;
+  Controlador c(s, configTeste());
+  c.iniciar();
+  c.pedir(1, 300);
+  c.pedir(2, 60);
+  c.tick(agora);
+  avancar(c, 2000 + 100000);
+  c.regarAgora(2);
+  avancar(c, 2000);
+  TEST_ASSERT_EQUAL(Mudanca::Feita, c.ajustarTempo(1, 3600));
+  TEST_ASSERT_EQUAL_UINT32(500, c.itemFila(0).duracaoS);  // já regou 100 dos 600
+  TEST_ASSERT_EQUAL(Mudanca::Feita, c.ajustarTempo(1, -60));
+  TEST_ASSERT_EQUAL_UINT32(440, c.itemFila(0).duracaoS);
+}
+
+void test_parar_na_troca_quem_voltou_para_a_fila() {
+  SaidasFalsas s;
+  Controlador c(s, configTeste());
+  c.iniciar();
+  c.pedir(1, 60);
+  c.pedir(2, 30);
+  c.tick(agora);
+  avancar(c, 2000 + 10000);
+  c.regarAgora(2);
+  TEST_ASSERT_TRUE(c.parar(1));  // saindo na troca e também de volta na fila
+  TEST_ASSERT_EQUAL(0, c.tamanhoFila());
+  avancar(c, 2000 + 30000 + 5000);
+  TEST_ASSERT_EQUAL(Estado::Ocioso, c.estado());
+  TEST_ASSERT_EQUAL(1, s.aberturas[1]);
+  TEST_ASSERT_EQUAL(0, s.abertas());
+}
+
 int main(int, char**) {
   UNITY_BEGIN();
   RUN_TEST(test_sequencia_valvula_bomba);
@@ -545,5 +772,16 @@ int main(int, char**) {
   RUN_TEST(test_pausa_sem_limite_fica);
   RUN_TEST(test_regado_nao_conta_a_pausa);
   RUN_TEST(test_medidor_nao_conta_a_pausa);
+  RUN_TEST(test_regar_agora_sem_desligar_a_bomba);
+  RUN_TEST(test_regar_agora_com_a_rega_pausada);
+  RUN_TEST(test_regar_agora_antes_de_a_bomba_ligar);
+  RUN_TEST(test_regar_agora_recusa);
+  RUN_TEST(test_regar_agora_nao_espera_o_vento);
+  RUN_TEST(test_mover_na_fila);
+  RUN_TEST(test_ajustar_o_tempo_do_setor_regando);
+  RUN_TEST(test_ajustar_o_tempo_com_pausa_e_antes_da_bomba);
+  RUN_TEST(test_ajuste_perto_do_fim_nao_aumenta_ao_tirar);
+  RUN_TEST(test_ajustar_o_tempo_na_fila_depois_de_trocar);
+  RUN_TEST(test_parar_na_troca_quem_voltou_para_a_fila);
   return UNITY_END();
 }

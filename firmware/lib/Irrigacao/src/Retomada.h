@@ -19,7 +19,7 @@
 
 namespace sabia {
 
-constexpr uint8_t VERSAO_PONTO = 3;
+constexpr uint8_t VERSAO_PONTO = 4;
 constexpr uint8_t MAX_ITENS_PONTO = 1 + CAPACIDADE_FILA;
 
 struct PontoSalvo {

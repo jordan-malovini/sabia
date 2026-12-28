@@ -68,6 +68,12 @@ Em **Ajustes → Agenda**, há três programas (A, B e C). Em cada um: ligue o p
 
 O **ajuste pelo clima** vem desligado. Antes de ligar, informe a latitude em **Ajustes → Estação meteorológica** e meça a taxa de aplicação de cada setor ([como ele decide](decisoes/2026-11-13-balanco-hidrico-so-economiza.md)).
 
+**Durante a rega** dá para mexer sem desligar a bomba:
+
+- **Na tela:** gire o botão para pôr ou tirar minutos do setor que rega, e clique para confirmar. No menu, **Fila / ordem** passa um setor na frente, sobe, desce, muda o tempo ou tira da fila.
+- **Na página:** botões de −5 a +5 min e, na fila, **Agora**, ▲, ▼ e ×.
+- **No celular:** o [app Android](../app-android/README.md) abre a página com um toque.
+
 ## 7. Dados no Drive e painéis
 
 1. Envio ao Drive: [drive.md](drive.md). Teste com **Enviar agora**.
