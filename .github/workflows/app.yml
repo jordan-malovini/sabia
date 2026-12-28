@@ -20,9 +20,6 @@ jobs:
         with:
           go-version-file: app-android/ponte/go.mod
           cache-dependency-path: app-android/ponte/go.sum
-      - name: (rascunho) Preparar os módulos
-        working-directory: app-android/ponte
-        run: go mod tidy
       - name: Instalar as ferramentas
         run: |
           sudo apt-get update
