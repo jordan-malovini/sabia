@@ -6,9 +6,13 @@ set -euo pipefail
 PASTA=$(realpath -m "${1:?diga onde guardar}")
 cd "$(dirname "$0")"
 
+# Sem isto, o painel do Tailscale mostra uma versão estranha para o aparelho.
+V=$(go list -m -f '{{.Version}}' tailscale.com)
+CARIMBO="-X tailscale.com/version.longStamp=${V#v} -X tailscale.com/version.shortStamp=${V#v}"
+
 compilar() {  # tipo do Android; o resto do ambiente vem de quem chama
   mkdir -p "$PASTA/$1"
-  GOOS=android go build -trimpath -ldflags="-s -w" -o "$PASTA/$1/libsabiats.so" .
+  GOOS=android go build -trimpath -ldflags="-s -w $CARIMBO" -o "$PASTA/$1/libsabiats.so" .
 }
 
 CGO_ENABLED=0 GOARCH=arm64 compilar arm64-v8a

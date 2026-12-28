@@ -129,6 +129,35 @@ func TestPonteDePontaAPonta(t *testing.T) {
 	errado.fechar()
 }
 
+func TestVigiaDaEntrada(t *testing.T) {
+	const url = "https://login.tailscale.com/a/1"
+	passos := []struct {
+		segundo          int
+		estado, endereco string
+		pede             bool
+	}{
+		{0, "NeedsLogin", "", false}, // acabou de ligar: o endereço ainda vem
+		{1, "NeedsLogin", url, false},
+		{200, "NeedsLogin", url, false}, // a pessoa demorou no navegador
+		{201, "NeedsLogin", "", false},  // entrou, mas a rede ainda não veio
+		{229, "NeedsLogin", "", false},
+		{229, "Starting", "", false},
+		{999, "Running", "", false},
+		{1000, "NeedsLogin", "", false}, // a chave venceu
+		{1028, "NeedsLogin", "", false},
+		{1029, "NeedsLogin", "", true},
+		{1030, "NeedsLogin", "", false},
+	}
+	inicio := time.Now()
+	var vigia vigiaDaEntrada
+	for _, p := range passos {
+		agora := inicio.Add(time.Duration(p.segundo) * time.Second)
+		if pede := vigia.devePedir(p.estado, p.endereco, agora); pede != p.pede {
+			t.Errorf("aos %d s (%s %q): pediu=%v, esperado %v", p.segundo, p.estado, p.endereco, pede, p.pede)
+		}
+	}
+}
+
 // appDeMentira é o lado do app: lê o que a ponte diz e escreve para ela.
 type appDeMentira struct {
 	t         *testing.T

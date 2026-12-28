@@ -26,7 +26,7 @@ O projeto substitui um controlador antigo que só trabalhava em ciclo e exigia i
 - Estação meteorológica: pluviômetro basculante impresso em 3D, temperatura, umidade, pressão e luz.
 - Balanço hídrico por setor, com a evaporação (ET0) da internet (Open-Meteo) ou calculada pelo sensor (Hargreaves).
 - Página web local com painel, histórico em gráficos e download em CSV.
-- [App Android](app-android/) que abre a página com um toque, ligando o Tailscale quando está fora de casa.
+- [App Android](app-android/) que abre a página com um toque, com o Tailscale dentro dele para quando está fora de casa.
 - Registro em flash e cartão SD, com envio opcional ao Google Drive.
 - E-mail de alerta quando uma rega não acontece ou o controlador fica sem dar sinal.
 - Funciona sem rede: a agenda continua, e o ESP cria o próprio Wi-Fi como acesso alternativo.

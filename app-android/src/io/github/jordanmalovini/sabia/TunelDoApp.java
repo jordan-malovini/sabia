@@ -5,6 +5,8 @@ import android.net.ConnectivityManager;
 import android.net.Network;
 import android.net.NetworkCapabilities;
 import android.net.NetworkRequest;
+import android.os.Handler;
+import android.os.Looper;
 
 import java.io.File;
 import java.io.IOException;
@@ -27,6 +29,14 @@ final class TunelDoApp {
   private static Tunel atual;
   private static String destinoAtual;
   private static boolean ouvindoRede;
+  private static final Object LIGANDO = new Object();  // um "ligar" de cada vez
+  private static final Handler RELOGIO = new Handler(Looper.getMainLooper());
+  private static final Runnable AVISAR_DE_NOVO = new Runnable() {
+    @Override
+    public void run() {
+      avisarRede();
+    }
+  };
 
   private TunelDoApp() {}
 
@@ -36,30 +46,40 @@ final class TunelDoApp {
   }
 
   /** A ponte para o destino, ligando se for preciso. Não chamar na tela principal. */
-  static synchronized Tunel ligar(Context contexto, String destino, String nome) throws IOException {
-    if (atual != null && atual.vivo() && !atual.parando() && destino.equals(destinoAtual)) return atual;
-    if (atual != null) atual.pararEEsperar();
-    ouvirRede(contexto);
+  static Tunel ligar(Context contexto, String destino, String nome) throws IOException {
+    synchronized (LIGANDO) {
+      Tunel velho;
+      synchronized (TunelDoApp.class) {
+        if (atual != null && atual.vivo() && !atual.parando() && destino.equals(destinoAtual)) return atual;
+        velho = atual;
+      }
+      // Espera fora da trava da classe: a tela principal não pode ficar parada por isso.
+      if (velho != null) velho.pararEEsperar();
 
-    List<String> comando = new ArrayList<String>();
-    comando.add(new File(contexto.getApplicationInfo().nativeLibraryDir, "libsabiats.so").getPath());
-    comando.add("-pasta");
-    comando.add(new File(contexto.getFilesDir(), "tailscale").getPath());
-    comando.add("-nome");
-    comando.add(nome);
-    comando.add("-destino");
-    comando.add(destino);
-    comando.add("-porta");
-    comando.add(String.valueOf(PORTA));
+      List<String> comando = new ArrayList<String>();
+      comando.add(new File(contexto.getApplicationInfo().nativeLibraryDir, "libsabiats.so").getPath());
+      comando.add("-pasta");
+      // Fora do backup do Android: a chave deste aparelho não pode ir parar em outro celular.
+      comando.add(new File(contexto.getNoBackupFilesDir(), "tailscale").getPath());
+      comando.add("-nome");
+      comando.add(nome);
+      comando.add("-destino");
+      comando.add(destino);
+      comando.add("-porta");
+      comando.add(String.valueOf(PORTA));
 
-    Map<String, String> ambiente = new HashMap<String, String>();
-    ambiente.put("SABIA_CHAVE", CHAVE);
-    ambiente.put("HOME", contexto.getFilesDir().getPath());
-    ambiente.put("TMPDIR", contexto.getCacheDir().getPath());
+      Map<String, String> ambiente = new HashMap<String, String>();
+      ambiente.put("SABIA_CHAVE", CHAVE);
+      ambiente.put("HOME", contexto.getNoBackupFilesDir().getPath());
+      ambiente.put("TMPDIR", contexto.getCacheDir().getPath());
 
-    atual = new Tunel(comando, ambiente);
-    destinoAtual = destino;
-    return atual;
+      synchronized (TunelDoApp.class) {
+        ouvirRede(contexto);
+        atual = new Tunel(comando, ambiente);
+        destinoAtual = destino;
+        return atual;
+      }
+    }
   }
 
   /** true se havia uma ponte ligada. */
@@ -78,6 +98,13 @@ final class TunelDoApp {
     return atual == null ? "" : atual.detalhes();
   }
 
+  /** O celular pode ter mudado de rede. Avisa já e de novo daqui a pouco, quando ela estiver pronta. */
+  static void mudouARede() {
+    avisarRede();
+    RELOGIO.removeCallbacks(AVISAR_DE_NOVO);
+    RELOGIO.postDelayed(AVISAR_DE_NOVO, 3000);
+  }
+
   private static synchronized void avisarRede() {
     if (atual != null && atual.vivo()) atual.avisarRede();
   }
@@ -91,12 +118,12 @@ final class TunelDoApp {
     redes.registerNetworkCallback(comInternet, new ConnectivityManager.NetworkCallback() {
       @Override
       public void onAvailable(Network rede) {
-        avisarRede();
+        mudouARede();
       }
 
       @Override
       public void onLost(Network rede) {
-        avisarRede();
+        mudouARede();
       }
     });
     ouvindoRede = true;

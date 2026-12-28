@@ -33,7 +33,16 @@ jobs:
       - name: Testar o app
         run: PONTE=/tmp/ponte app-android/testar.sh
       - name: Montar
-        run: VERSAO=${{ github.run_number }} app-android/construir.sh
+        env:
+          APP_CHAVE: ${{ secrets.APP_CHAVE }}  # opcional: arquivo .jks em base64
+          APP_SENHA: ${{ secrets.APP_SENHA }}
+        run: |
+          # Com uma chave fixa, a versão nova instala por cima e o app não precisa entrar de novo no Tailscale.
+          if [ -n "$APP_CHAVE" ] && [ "$GITHUB_REF" = refs/heads/main ]; then
+            echo "$APP_CHAVE" | base64 -d > "$RUNNER_TEMP/chave.jks"
+            export CHAVE="$RUNNER_TEMP/chave.jks" SENHA="$APP_SENHA"
+          fi
+          VERSAO=${{ github.run_number }} app-android/construir.sh
       - name: Guardar o APK
         uses: actions/upload-artifact@v4
         with:

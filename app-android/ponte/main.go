@@ -137,7 +137,7 @@ func rodar(ctx context.Context, a ajustes, entrada io.Reader, saida io.Writer) e
 	}()
 
 	var estado, entrar string
-	pedido := time.Now() // o tsnet já pede a entrada ao ligar
+	var vigia vigiaDaEntrada
 	tique := time.NewTicker(500 * time.Millisecond)
 	defer tique.Stop()
 	for {
@@ -150,9 +150,8 @@ func rodar(ctx context.Context, a ajustes, entrada io.Reader, saida io.Writer) e
 				entrar = st.AuthURL
 				diz("entrar %s", entrar)
 			}
-			// A chave do aparelho venceu no meio do uso: pede a entrada de novo.
-			if st.BackendState == "NeedsLogin" && st.AuthURL == "" && time.Since(pedido) > 10*time.Second {
-				pedido = time.Now()
+			// A chave do aparelho venceu: aí o endereço de entrada não vem sozinho.
+			if vigia.devePedir(st.BackendState, st.AuthURL, time.Now()) {
 				if err := lc.StartLoginInteractive(ctx); err != nil {
 					log.Printf("pedir a entrada: %v", err)
 				}
@@ -166,6 +165,28 @@ func rodar(ctx context.Context, a ajustes, entrada io.Reader, saida io.Writer) e
 		case <-tique.C:
 		}
 	}
+}
+
+const esperaPelaEntrada = 30 * time.Second
+
+// vigiaDaEntrada decide quando pedir de novo o endereço para entrar na conta.
+// Logo depois de a pessoa entrar, o Tailscale apaga o endereço antes de sair de
+// NeedsLogin; pedir nessa hora recomeçaria o login. Por isso o prazo conta da
+// última vez em que havia endereço (ou outro estado).
+type vigiaDaEntrada struct {
+	desde time.Time
+}
+
+func (v *vigiaDaEntrada) devePedir(estado, endereco string, agora time.Time) bool {
+	if estado != "NeedsLogin" || endereco != "" || v.desde.IsZero() {
+		v.desde = agora
+		return false
+	}
+	if agora.Sub(v.desde) < esperaPelaEntrada {
+		return false
+	}
+	v.desde = agora
+	return true
 }
 
 // repasse leva os pedidos do app até o controlador, pela rede Tailscale.
