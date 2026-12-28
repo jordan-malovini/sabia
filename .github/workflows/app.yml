@@ -12,8 +12,6 @@ jobs:
   montar:
     name: Testar e montar o APK
     runs-on: ubuntu-24.04
-    permissions:
-      contents: write  # RASCUNHO, tirar antes de juntar
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-go@v5
@@ -50,19 +48,6 @@ jobs:
           path: app-android/build/sabia.apk
           if-no-files-found: error
           retention-days: 14
-      - name: (rascunho) Mandar para conferência
-        if: always()
-        env:
-          GH_TOKEN: ${{ github.token }}
-          REPO: ${{ github.repository }}
-        run: |
-          mkdir -p /tmp/rascunho
-          cp app-android/ponte/go.mod app-android/ponte/go.sum /tmp/rascunho/ || true
-          cp app-android/build/apk/lib/arm64-v8a/libsabiats.so /tmp/rascunho/libsabiats-arm64.so || true
-          cp app-android/build/apk/lib/armeabi-v7a/libsabiats.so /tmp/rascunho/libsabiats-arm.so || true
-          gh release delete ponte-rascunho -R "$REPO" --yes || true
-          gh release create ponte-rascunho /tmp/rascunho/* -R "$REPO" --draft --target "$GITHUB_SHA" \
-            --title "rascunho" --notes "temporario"
 
   # Vai para uma versão própria, "app", com link fixo:
   # https://github.com/jordan-malovini/sabia/releases/download/app/sabia.apk
