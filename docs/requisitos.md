@@ -39,6 +39,8 @@
 | RF20 | Guardar a agenda na memória não volátil do ESP e mostrar a próxima rega na tela. |
 | RF21 | Avisar por e-mail, se ligado, quando uma rega da agenda não acontecer, o controlador ficar sem dar sinal, reiniciar por erro ou precisar de atenção (bateria do relógio, pausa esquecida, firmware que voltou). |
 | RF22 | Depois de atualizar o firmware pela página, voltar sozinho para o anterior se o novo reiniciar antes de 5 minutos funcionando. |
+| RF23 | Durante a rega, permitir mudar a ordem dos setores e o tempo de cada um, pela página e pelo botão da tela, sem desligar a bomba. |
+| RF24 | Oferecer um app Android que abra a página do controlador com um toque, em casa ou, pelo Tailscale, de fora. |
 
 ## Requisitos não funcionais
 

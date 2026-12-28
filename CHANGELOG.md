@@ -4,6 +4,14 @@ Formato: uma seção por versão, da mais nova para a mais antiga.
 
 ## [0.1] - em desenvolvimento
 
+### Ordem e tempo na rega, e app Android (28/12/2026)
+- Durante a rega dá para passar um setor da fila na frente ("Agora"), subir, descer ou tirar, sem desligar a bomba.
+  O setor que estava regando volta para a fila com o tempo que faltava.
+- Mais ou menos tempo (−5, −1, +1, +5 min na página; girando o botão na tela), até o máximo do setor.
+- Na tela, o menu ganhou "Tempo da rega" e "Fila / ordem".
+- App Android que abre a página com um toque e liga o Tailscale sozinho quando precisa (`app-android/`).
+- Tirar da fila durante uma troca de setor também tira o setor que acabou de sair.
+
 ### Prazos em horas e Telegram (24/12/2026)
 - Os prazos de queda de energia (retomar e fazer a rega perdida) agora são em horas, e 0 é sem limite.
 - Alertas também pelo Telegram (opcional, ligado no script do Drive).
