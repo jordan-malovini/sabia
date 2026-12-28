@@ -36,6 +36,8 @@ function novoAmbiente() {
     Session: { getEffectiveUser: () => ({ getEmail: () => "dono@exemplo.com" }) },
     Utilities: { formatDate: (d, fuso, f) => (f === "yyyy-MM-dd" ? d.toISOString().slice(0, 10) : d.toISOString().slice(5, 16)) },
     ScriptApp: {
+      AuthMode: { FULL: "FULL" },
+      requireAllScopes: () => {},
       getProjectTriggers: () => [...gatilhos],
       deleteTrigger: g => gatilhos.splice(gatilhos.indexOf(g), 1),
       newTrigger: nome => ({ timeBased: () => ({ everyMinutes: n => ({ create: () => gatilhos.push({ getHandlerFunction: () => nome, minutos: n }) }) }) }),
@@ -151,6 +153,14 @@ const testes = {
     assert.equal(r.ok, false);
     assert.doesNotMatch(r.erro, /123:abc/);
     assert.throws(() => a.instalarTelegram(), e => !/123:abc/.test(e.message));
+  },
+  "telegram: o erro diz o motivo, sem o token"() {
+    const a = novoAmbiente();
+    a.guardado.set("TELEGRAM_TOKEN", "o token é 123:abc");
+    assert.throws(() => a.instalarTelegram(), /não parece um token/);
+    a.guardado.set("TELEGRAM_TOKEN", "123:abc");
+    a.falharTelegram = true;
+    assert.throws(() => a.instalarTelegram(), e => /Address unavailable/.test(e.message) && !/abc/.test(e.message));
   },
   "sem e-mail, o telegram basta"() {
     const a = novoAmbiente();

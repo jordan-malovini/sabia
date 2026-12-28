@@ -7,6 +7,7 @@ Formato: uma seção por versão, da mais nova para a mais antiga.
 ### Prazos em horas e Telegram (24/12/2026)
 - Os prazos de queda de energia (retomar e fazer a rega perdida) agora são em horas, e 0 é sem limite.
 - Alertas também pelo Telegram (opcional, ligado no script do Drive).
+- Se o `instalarTelegram` falhar, o erro diz o motivo (sem mostrar o token) e a permissão que faltar é pedida de novo.
 - Aviso de controlador sem sinal em cerca de 10 a 15 min (antes, 3 a 4 h): o sinal vai a cada 5 min.
 
 ### Segurança e firmeza (24/12/2026)
