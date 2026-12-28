@@ -75,9 +75,14 @@ h1,h2,h3,p{margin:0}
 .bomba{display:inline-flex;align-items:center;gap:6px;font-size:12px;padding:4px 10px;border-radius:999px;background:rgba(255,255,255,.18)}
 .bomba .ponto{width:8px;height:8px;border-radius:50%;background:#9BE3B5}
 .bomba.desligada .ponto{background:rgba(255,255,255,.5)}
-.fila{display:flex;flex-wrap:wrap;gap:6px;align-items:center;font-size:13px}
-.fila .item{display:inline-flex;align-items:center;gap:4px;background:rgba(255,255,255,.18);border-radius:999px;padding:2px 4px 2px 10px}
-.fila .item button{border:0;background:transparent;color:#fff;width:28px;height:28px;border-radius:50%;font-size:16px;line-height:1}
+.destaque .tempo{display:flex;align-items:center;gap:6px;margin-top:10px;font-size:13px}
+.destaque .tempo button{flex:1;max-width:64px;min-height:36px;border-radius:999px;border:1px solid rgba(255,255,255,.55);background:transparent;color:#fff;font-weight:600;font-size:13px}
+.fila{display:grid;gap:6px;font-size:13px}
+.fila .item{display:flex;align-items:center;gap:4px;background:rgba(255,255,255,.14);border-radius:10px;padding:2px 2px 2px 10px}
+.fila .item button{border:0;background:transparent;color:#fff;min-width:34px;height:36px;border-radius:8px;font-size:14px;line-height:1}
+.fila .item .nome{flex:1;min-width:0;height:auto;min-height:36px;text-align:left;padding:6px 0;line-height:1.3}
+.fila .item .agora{background:rgba(255,255,255,.2);padding:0 10px;font-weight:600;font-size:13px}
+.fila .item button:disabled{opacity:.3}
 .numeros{display:grid;grid-template-columns:1fr 1fr;gap:12px}
 .numero .valor{font-size:26px;font-weight:600;margin-top:4px}
 .numero .valor span{font-size:14px;font-weight:400;color:var(--suave)}
@@ -87,7 +92,7 @@ h1,h2,h3,p{margin:0}
   .destaque .info{flex:1 1 360px}
   .destaque .acoes{flex:0 0 auto}
   .destaque .acoes .btn{flex:none;padding:0 18px}
-  .destaque .fila{flex-basis:100%}
+  .destaque .fila{flex-basis:100%;grid-template-columns:minmax(0,560px)}
 }
 .setores{display:grid;gap:10px}
 @media (min-width:900px){.setores{grid-template-columns:1fr 1fr}}
@@ -183,6 +188,10 @@ dialog .acoes-dialogo .btn{flex:1}
 .passo{display:flex;align-items:center;gap:8px}
 .passo button{width:48px;height:48px;border-radius:10px;border:1px solid var(--borda);background:#fff;font-size:22px}
 .passo input{flex:1;text-align:center;font-size:24px;font-weight:600;min-height:48px;border:1px solid var(--borda);border-radius:10px}
+.tempo-grande{font-size:30px;font-weight:600;text-align:center;margin:12px 0 8px}
+.passos-tempo{display:flex;gap:8px}
+.passos-tempo button{flex:1;min-height:48px;border-radius:10px;border:1px solid var(--borda);background:#fff;font-size:16px;font-weight:600}
+.link-perigo{display:block;width:100%;margin-top:10px;min-height:44px;border:0;background:transparent;color:var(--erro);font-weight:600}
 .status-lista{display:grid;gap:10px;margin-top:10px}
 .status-lista div{display:flex;justify-content:space-between;gap:12px;font-size:14px;border-bottom:1px solid var(--trilho);padding-bottom:8px}
 .toast{position:fixed;left:50%;bottom:calc(80px + env(safe-area-inset-bottom));transform:translateX(-50%);background:var(--texto);color:#fff;
@@ -302,6 +311,23 @@ dialog .acoes-dialogo .btn{flex:1}
     <button class="btn contorno" value="cancelar" data-fechar>Cancelar</button>
     <button class="btn" id="dlgLigarOk">Ligar</button>
   </div>
+</dialog>
+
+<dialog id="dlgFila">
+  <h2 id="dlgFilaTitulo"></h2>
+  <p class="suave pequeno" id="dlgFilaInfo"></p>
+  <p class="tempo-grande" id="dlgFilaMin" aria-live="polite"></p>
+  <div class="passos-tempo">
+    <button type="button" data-tempo="-5">−5</button>
+    <button type="button" data-tempo="-1">−1</button>
+    <button type="button" data-tempo="1">+1</button>
+    <button type="button" data-tempo="5">+5</button>
+  </div>
+  <div class="acoes-dialogo">
+    <button class="btn contorno" data-fechar>Fechar</button>
+    <button class="btn" id="dlgFilaAgora">Regar agora</button>
+  </div>
+  <button type="button" class="link-perigo" id="dlgFilaTirar">Tirar da fila</button>
 </dialog>
 
 <dialog id="dlgPrograma">
@@ -484,6 +510,10 @@ const demo = {
       if (this.fila.length) { const p = this.fila.shift(); this.atual = { setor: p.setor, fase: "abrindo", restanteS: p.duracaoS, duracaoS: p.duracaoS, origem: "fila", faseS: 2 }; }
       return;
     }
+    if (a.fase === "trocando") {
+      if (--a.faseS <= 0) { const p = a.proximo; this.atual = { setor: p.setor, fase: "regando", restanteS: p.duracaoS, duracaoS: p.duracaoS, antesS: p.antesS, origem: "fila" }; }
+      return;
+    }
     if (a.fase === "abrindo" && --a.faseS <= 0) a.fase = "regando";
     else if (a.fase === "regando") { a.restanteS -= 1; if (a.restanteS <= 0) { a.fase = "fechando"; a.faseS = 1; } }
     else if (a.fase === "fechando" && --a.faseS <= 0) { a.fase = "pausa"; a.faseS = 3; }
@@ -502,8 +532,8 @@ const demo = {
       sistema: { wifi: true, ip: "192.168.0.50", modoAp: false, cartaoSd: { ok: true, usoPct: 12 },
         drive: { ativo: this.config.registro.drive, ultimoEnvio: "ontem, 23:00" }, alertas: { ativo: this.config.registro.alertas, sinalMin: 4, erro: null }, rtc: true, ligadoHa: Math.round((Date.now() - this.t0) / 1000) + 86400 * 3 },
       sessao: { logado: this.logado },
-      atual: a ? { setor: a.setor, fase: a.fase, restanteS: a.restanteS, duracaoS: a.duracaoS, bomba: a.fase === "regando", origem: a.origem } : null,
-      fila: this.fila.map(p => ({ ...p })),
+      atual: a ? { setor: a.setor, fase: a.fase, restanteS: a.fase === "trocando" ? 0 : a.restanteS, duracaoS: a.duracaoS, bomba: a.fase === "regando" || a.fase === "trocando", origem: a.origem } : null,
+      fila: (a?.fase === "trocando" ? [a.proximo, ...this.fila] : this.fila).map(p => ({ setor: p.setor, duracaoS: p.duracaoS })),
       proximaRega: prox ? { programa: LETRAS[prox.programa], hora: prox.hora, quando: rotuloDia(prox.dias) } : null,
       pausaChuvaDias: this.pausaAte && this.pausaAte > agora ? Math.ceil((this.pausaAte - meiaNoite(agora)) / 86400000) : 0,
       clima: { chuvaHojeMm: 4.2, chuvaMesMm: 86, tempC: 27.5, tempMaxC: 31.2, tempMinC: 21.4, umidadePct: 64, pressaoHpa: 1011.2, lux: 54321, et0HojeMm: 4.6, et0Fonte: "internet", ventoMs: 2.8, rajadaMs: 5.1, ventoFonte: "previsao" },
@@ -532,6 +562,8 @@ const demo = {
     } else if (c.acao === "parar") {
       if (this.atual && this.atual.setor === c.setor) { this.atual.fase = "fechando"; this.atual.faseS = 1; }
       else this.fila = this.fila.filter(p => p.setor !== c.setor);
+    } else if (c.acao === "regarAgora" || c.acao === "mover" || c.acao === "ajustarTempo") {
+      this.mexer(c);
     } else if (c.acao === "pararTudo") {
       this.fila = [];
       if (this.atual && this.atual.fase !== "pausa") { this.atual.fase = "fechando"; this.atual.faseS = 1; }
@@ -557,6 +589,36 @@ const demo = {
       throw new Error("Ligue os alertas e salve antes");
     }
     return { ok: true };
+  },
+  // Ordem da fila e tempo com a rega em andamento, como no firmware.
+  mexer(c) {
+    const a = this.atual, ativo = a && ["abrindo", "regando", "pausado"].includes(a.fase);
+    const i = this.fila.findIndex(p => p.setor === c.setor);
+    const fora = "Esse setor não está regando nem na fila";
+    if (c.acao === "mover") {
+      if (i < 0) throw new Error(fora);
+      const j = Math.max(0, Math.min(this.fila.length - 1, i + c.posicoes));
+      if (i === j) throw new Error("Já está na ponta da fila");
+      this.fila.splice(j, 0, ...this.fila.splice(i, 1));
+    } else if (c.acao === "regarAgora") {
+      if (ativo && a.setor === c.setor) throw new Error("Esse setor já está regando");
+      if (i < 0) throw new Error(fora);
+      if (a?.fase === "trocando") throw new Error("Trocando de setor: tente de novo em instantes");
+      const [p] = this.fila.splice(i, 1);
+      if (!ativo) { this.fila.unshift(p); return; }
+      this.fila.unshift({ setor: a.setor, duracaoS: a.restanteS, antesS: (a.antesS || 0) + a.duracaoS - a.restanteS });
+      if (a.fase === "regando") Object.assign(a, { fase: "trocando", faseS: 2, proximo: p });
+      else this.atual = { setor: p.setor, fase: "abrindo", faseS: 2, restanteS: p.duracaoS, duracaoS: p.duracaoS, antesS: p.antesS, origem: "fila" };
+    } else {
+      const alvo = ativo && a.setor === c.setor ? a : this.fila[i];
+      if (!alvo) throw new Error(fora);
+      const falta = alvo === a ? a.restanteS : alvo.duracaoS;
+      const regado = (alvo.antesS || 0) + (alvo === a ? a.duracaoS - a.restanteS : 0);
+      const max = (this.config.setores[c.setor - 1]?.tempoMaxMin || 60) * 60, d = c.minutos * 60;
+      const novo = d < 0 ? Math.max(falta + d, Math.min(falta, 60)) : Math.min(falta + d, Math.max(max - regado, falta));
+      if (novo === falta) throw new Error(d < 0 ? "Já está no mínimo de 1 min" : "Já está no tempo máximo do setor");
+      if (alvo === a) { a.duracaoS += novo - falta; a.restanteS = novo; } else alvo.duracaoS = novo;
+    }
   },
   historico(periodo) {
     const rnd = semente => { let x = semente; return () => (x = (x * 9301 + 49297) % 233280) / 233280; };
@@ -790,19 +852,33 @@ function desenharDestaque() {
   const a = e.atual;
   el.className = "destaque";
   const feito = a.duracaoS ? Math.round(100 * (a.duracaoS - a.restanteS) / a.duracaoS) : 0;
+  // Na troca de válvulas (2 s), o primeiro da lista é o que está entrando: nada se mexe.
+  const trocando = a.fase === "trocando";
   const filaHtml = e.fila.length
-    ? `<div class="fila"><span>A seguir:</span>${e.fila.map(p => `<span class="item">${esc(nomeSetor(p.setor))} · ${minutos(p.duracaoS)} min
-        <button aria-label="Tirar ${esc(nomeSetor(p.setor))} da fila" data-tirar="${p.setor}">×</button></span>`).join("")}</div>`
+    ? `<div class="fila"><span class="legenda-fila">A seguir (toque no nome para mudar o tempo):</span>${e.fila.map((p, i) => {
+        const nome = esc(nomeSetor(p.setor)), parado = trocando ? " disabled" : "";
+        return `<div class="item">
+          <button type="button" class="nome" data-fila="${p.setor}"${parado}>${nome} · ${minutos(p.duracaoS)} min</button>
+          <button type="button" class="agora${bloq}" data-agora="${p.setor}" aria-label="Regar ${nome} agora"${parado}>Agora</button>
+          <button type="button" class="${bloq.trim()}" data-mover="-1" data-setor="${p.setor}" aria-label="Subir ${nome} na fila"${trocando || i === 0 ? " disabled" : ""}>▲</button>
+          <button type="button" class="${bloq.trim()}" data-mover="1" data-setor="${p.setor}" aria-label="Descer ${nome} na fila"${trocando || i === e.fila.length - 1 ? " disabled" : ""}>▼</button>
+          <button type="button" aria-label="Tirar ${nome} da fila" data-tirar="${p.setor}">×</button></div>`;
+      }).join("")}</div>`
     : `<div class="fila"><span style="opacity:.8">Fila vazia</span></div>`;
+  const tempoHtml = ["abrindo", "regando", "pausado"].includes(a.fase)
+    ? `<div class="tempo"><span>Tempo:</span>${[-5, -1, 1, 5].map(m =>
+        `<button type="button" class="${bloq.trim()}" data-tempo="${m}" data-setor="${a.setor}" aria-label="${m > 0 ? "Mais" : "Menos"} ${Math.abs(m)} min">${m > 0 ? "+" : "−"}${Math.abs(m)}</button>`).join("")}<span>min</span></div>`
+    : "";
   el.innerHTML = `
     <div class="info">
-      <p class="pequeno">${FASES[a.fase] || a.fase}${a.origem && a.origem !== "manual" && a.origem !== "fila" ? " · " + esc(a.origem) : ""}${a.paraEmS ? ` · para sozinha em ${minutos(a.paraEmS)} min` : ""}</p>
+      <p class="pequeno">${trocando && e.fila.length ? `Trocando para ${esc(nomeSetor(e.fila[0].setor))}` : FASES[a.fase] || a.fase}${a.origem && a.origem !== "manual" && a.origem !== "fila" ? " · " + esc(a.origem) : ""}${a.paraEmS ? ` · para sozinha em ${minutos(a.paraEmS)} min` : ""}</p>
       <p style="font-size:20px;font-weight:600;margin:2px 0 8px">${esc(nomeSetor(a.setor))} · ${tipoSetor(a.setor)}</p>
       <div class="barra" role="progressbar" aria-valuenow="${feito}" aria-valuemin="0" aria-valuemax="100"><div style="width:${feito}%"></div></div>
       <div style="display:flex;justify-content:space-between;align-items:center;margin-top:8px;gap:8px;flex-wrap:wrap">
         <p style="font-size:13px">Faltam ${minutos(a.restanteS)} min de ${minutos(a.duracaoS)} min</p>
         <span class="bomba${a.bomba ? "" : " desligada"}"><span class="ponto"></span>Bomba ${a.bomba ? "ligada" : "desligada"}</span>
       </div>
+      ${tempoHtml}
     </div>
     <div class="acoes">
       <button class="btn claro${bloq}" data-acao="pular">Pular setor</button>
@@ -867,8 +943,36 @@ function desenharSetores() {
   $("#listaSetores").innerHTML = html;
 }
 
+// Diálogo de um setor que espera na fila: tempo, passar na frente ou tirar.
+function abrirFila(n) {
+  const d = $("#dlgFila");
+  d.dataset.setor = n;
+  if (preencherFila()) d.showModal();
+}
+
+function preencherFila() {
+  const d = $("#dlgFila"), n = Number(d.dataset.setor), fila = estadoApp.estado.fila;
+  const i = fila.findIndex(p => p.setor === n);
+  if (i < 0) { if (d.open) d.close(); return false; }  // começou a regar ou saiu da fila
+  $("#dlgFilaTitulo").textContent = `${nomeSetor(n)} na fila`;
+  $("#dlgFilaInfo").textContent = i === 0 ? "É o próximo a regar." : `É o ${i + 1}º da fila.`;
+  $("#dlgFilaMin").textContent = `${minutos(fila[i].duracaoS)} min`;
+  return true;
+}
+
+function ajustarTempo(n, m) {
+  if (exigirLogin()) enviar({ acao: "ajustarTempo", setor: n, minutos: m }, `${m > 0 ? "+" : "−"}${Math.abs(m)} min em ${nomeSetor(n)}`);
+}
+
+function regarAgora(n) {
+  if (!exigirLogin()) return;
+  const atual = estadoApp.estado.atual?.setor;
+  enviar({ acao: "regarAgora", setor: n }, atual && atual !== n ? `${nomeSetor(n)} agora; ${nomeSetor(atual)} volta depois` : `${nomeSetor(n)} vai primeiro`);
+}
+
 function desenharPainel() {
   if (!estadoApp.estado || !estadoApp.config) return;
+  if ($("#dlgFila").open) preencherFila();
   $("#avisoBateria").classList.toggle("oculto", !estadoApp.estado.sistema?.rtcSemBateria);
   $("#avisoPluviometro").classList.toggle("oculto", !estadoApp.estado.avisoPluviometro);
   desenharDestaque(); desenharNumeros(); desenharSetores();
@@ -1301,6 +1405,7 @@ function htmlAjustes() {
         <button type="button" class="btn contorno" id="btnPadrao">Restaurar padrão</button>
         <button type="button" class="btn perigo" id="btnReiniciar">Reiniciar controlador</button>
       </div>
+      ${window.SabiaApp ? '<div class="downloads"><button type="button" class="btn contorno" id="btnAppEndereco">Trocar o endereço no app</button></div>' : ""}
       <div class="campo"><span class="rotulo">Atualizar o firmware</span>
         <label class="btn contorno" style="display:flex;align-items:center;justify-content:center">Escolher o firmware.bin<input type="file" id="arqFirmware" accept=".bin" hidden></label>
         <p class="ajuda" id="textoFirmware">Use o <b>firmware.bin</b> (não o completo). Os ajustes, a senha e o registro continuam. Melhor pelo Wi-Fi, sem rega em andamento.</p></div>`),
@@ -1331,7 +1436,8 @@ function preencherAjustes() {
   if (e) $("#infoSistema").innerHTML = `<div><span class="suave">Firmware</span><span>${esc(e.versao)}${e.sistema.firmwareConfirmaS != null ? " · em teste" : ""}</span></div>${e.compilado ? `<div><span class="suave">Compilado em</span><span>${esc(e.compilado)}</span></div>` : ""}<div><span class="suave">Endereço</span><span>${esc(e.sistema.ip)}</span></div>`;
   const leitura = !estadoApp.logado;
   $("#avisoLeitura").classList.toggle("oculto", !leitura);
-  $$("input,select,button:not(summary)", raiz).forEach(el => { if (!el.closest("summary")) el.disabled = leitura; });
+  // Trocar o endereço é coisa do app, não do controlador: não pede senha.
+  $$("input,select,button:not(summary)", raiz).forEach(el => { if (!el.closest("summary") && el.id !== "btnAppEndereco") el.disabled = leitura; });
 }
 
 // Resumo de cada programa (horários, dias, tempo total) e avisos.
@@ -1396,6 +1502,7 @@ function ligarAjustes(raiz) {
     else if (b.id === "btnPausar") { const dias = Math.max(0, Math.min(14, Number($("#diasPausa").value) || 0)); enviar({ acao: "chuva", dias }, dias ? "Regas em pausa" : "Pausa cancelada").then(preencherSeAjustes); }
     else if (b.id === "btnAcertarHora") enviar({ acao: "acertarHora", hora: new Date().toLocaleString("sv").replace(" ", "T") }, "Hora acertada");
     else if (b.id === "btnExportar") exportarAjustes();
+    else if (b.id === "btnAppEndereco") window.SabiaApp.mudarEndereco();
     else if (b.id === "btnPadrao") confirmar("Restaurar padrão?", "Os ajustes voltam ao padrão de fábrica no formulário. Nada muda até você salvar.", "Restaurar", () => {
       const atual = estadoApp.rascunho; const p = configPadrao(); p.rede = atual.rede; estadoApp.rascunho = p; preencherAjustes(); marcarSujo(); });
     else if (b.id === "btnReiniciar") confirmar("Reiniciar o controlador?", "Qualquer rega em andamento para. Se a retomada estiver ligada, ela volta depois da espera.", "Reiniciar", () => enviar({ acao: "reiniciar" }, "Reiniciando…"));
@@ -1430,14 +1537,20 @@ function preencherResumoSetores() {
   estadoApp.rascunho.setores.forEach((s, i) => { $(`[data-nome-setor="${i}"]`).textContent = s.nome || `Setor ${i + 1}`; });
 }
 
+// No navegador o arquivo é baixado; dentro do app Android (window.SabiaApp), o app salva.
+function salvarArquivo(nome, tipo, texto) {
+  if (window.SabiaApp) { window.SabiaApp.salvarArquivo(nome, tipo, texto); return; }
+  const a = document.createElement("a");
+  a.href = URL.createObjectURL(new Blob([texto], { type: tipo }));
+  a.download = nome; a.click();
+  setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+}
+
 function exportarAjustes() {
   const c = structuredClone(estadoApp.config);
   c.rede.wifiSenha = ""; c.rede.apSenha = "";
   delete c.registro.driveUrlOculto;
-  const a = document.createElement("a");
-  a.href = URL.createObjectURL(new Blob([JSON.stringify(c, null, 2)], { type: "application/json" }));
-  a.download = `sabia-ajustes-${new Date().toISOString().slice(0, 10)}.json`; a.click();
-  setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+  salvarArquivo(`sabia-ajustes-${new Date().toISOString().slice(0, 10)}.json`, "application/json", JSON.stringify(c, null, 2));
 }
 
 function validarRascunho() {
@@ -1501,6 +1614,12 @@ document.addEventListener("click", ev => {
   if (b.hasAttribute("data-fechar")) { b.closest("dialog").close(); return; }
   if (b.dataset.ligar) abrirLigar(Number(b.dataset.ligar));
   else if (b.dataset.parar) { const n = Number(b.dataset.parar); const reg = estadoApp.estado.atual?.setor === n; if (exigirLogin()) enviar({ acao: "parar", setor: n }, reg ? `${nomeSetor(n)} parando` : `${nomeSetor(n)} saiu da fila`); }
+  else if (b.dataset.tempo) { const d = b.closest("dialog"); ajustarTempo(Number(d ? d.dataset.setor : b.dataset.setor), Number(b.dataset.tempo)); }
+  else if (b.dataset.agora) regarAgora(Number(b.dataset.agora));
+  else if (b.dataset.mover) { if (exigirLogin()) enviar({ acao: "mover", setor: Number(b.dataset.setor), posicoes: Number(b.dataset.mover) }); }
+  else if (b.dataset.fila) abrirFila(Number(b.dataset.fila));
+  else if (b.id === "dlgFilaAgora") { const n = Number($("#dlgFila").dataset.setor); $("#dlgFila").close(); regarAgora(n); }
+  else if (b.id === "dlgFilaTirar") { const n = Number($("#dlgFila").dataset.setor); $("#dlgFila").close(); if (exigirLogin()) enviar({ acao: "parar", setor: n }, `${nomeSetor(n)} saiu da fila`); }
   else if (b.dataset.tirar) { const n = Number(b.dataset.tirar); if (exigirLogin()) enviar({ acao: "parar", setor: n }, `${nomeSetor(n)} saiu da fila`); }
   else if (b.dataset.acao === "retomar") { if (exigirLogin()) enviar({ acao: "retomar" }, "Retomando a rega"); }
   else if (b.dataset.acao === "cancelarRetomada") { if (exigirLogin()) enviar({ acao: "cancelarRetomada" }, "Retomada cancelada"); }
@@ -1552,9 +1671,7 @@ async function baixarCsv(tipo) {
   if (tipo === "regas") csv = "setor;nome;regas;minutos\n" + h.regas.map(r => `${r.setor};${r.nome};${r.vezes};${r.minutos}`).join("\n");
   else if (tipo === "chuva") csv = "periodo;chuva_mm\n" + h.rotulos.map((r, i) => `${r};${h.chuvaMm[i].toFixed(1).replace(".", ",")}`).join("\n");
   else csv = "periodo;temp_max_c;temp_min_c;et0_mm\n" + h.rotulos.map((r, i) => `${r};${h.tempMaxC[i].toFixed(1).replace(".", ",")};${h.tempMinC ? h.tempMinC[i].toFixed(1).replace(".", ",") : ""};${h.et0Mm ? h.et0Mm[i].toFixed(1).replace(".", ",") : ""}`).join("\n");
-  const a = document.createElement("a");
-  a.href = URL.createObjectURL(new Blob(["﻿" + csv], { type: "text/csv" }));
-  a.download = `sabia-${tipo}-${estadoApp.periodo}.csv`; a.click();
+  salvarArquivo(`sabia-${tipo}-${estadoApp.periodo}.csv`, "text/csv", "﻿" + csv);
 }
 
 /* ---------------------------------------------------------------------

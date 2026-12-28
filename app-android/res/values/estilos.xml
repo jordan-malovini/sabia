@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+  <color name="fundo">#F6F4EE</color>
+  <color name="verde">#2F6B4F</color>
+  <color name="icone_fundo">#FFFFFF</color>
+
+  <style name="Tema" parent="@android:style/Theme.Material.Light.NoActionBar">
+    <item name="android:colorAccent">@color/verde</item>
+    <item name="android:windowBackground">@color/fundo</item>
+    <item name="android:statusBarColor">@color/fundo</item>
+    <item name="android:windowLightStatusBar">true</item>
+    <item name="android:navigationBarColor">#000000</item>
+  </style>
+</resources>

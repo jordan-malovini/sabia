@@ -110,7 +110,7 @@ sequenceDiagram
 
 ## Interface
 
-**Local:** display 128x64 com encoder. Girar navega ou altera valores, o clique curto seleciona e o clique longo volta.
+**Local:** display 128x64 com encoder. Girar navega ou altera valores, o clique curto seleciona e o clique longo volta. Na tela de início, com algo regando, girar muda o tempo do setor; o clique longo para tudo.
 
 **Web (celular e computador)**
 

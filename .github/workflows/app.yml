@@ -1,0 +1,55 @@
+name: App Android
+
+on:
+  push:
+    branches: [main]
+    paths: ["app-android/**", ".github/workflows/app.yml"]
+  pull_request:
+    paths: ["app-android/**", ".github/workflows/app.yml"]
+  workflow_dispatch:
+
+jobs:
+  montar:
+    name: Testar e montar o APK
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - name: Instalar as ferramentas
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends aapt apksigner zipalign dalvik-exchange android-sdk-platform-23 zip
+      - name: Testar
+        run: app-android/testar.sh
+      - name: Montar
+        run: VERSAO=${{ github.run_number }} app-android/construir.sh
+      - name: Guardar o APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: sabia-app
+          path: app-android/build/sabia.apk
+          if-no-files-found: error
+          retention-days: 14
+
+  # Vai para uma versão própria, "app", com link fixo:
+  # https://github.com/jordan-malovini/sabia/releases/download/app/sabia.apk
+  # Ela nunca é a "latest", para não quebrar o link do firmware.
+  publicar:
+    name: Publicar o app
+    needs: montar
+    if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: sabia-app
+      - name: Atualizar a versão "app"
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+        run: |
+          gh release view app -R "$REPO" >/dev/null 2>&1 || gh release create app -R "$REPO" \
+            --target ${{ github.sha }} --latest=false --title "App Android" \
+            --notes "App que abre o Sabiá com um toque. Baixe o sabia.apk no celular. Cada versão é assinada com uma chave nova: para atualizar, desinstale a antiga antes."
+          gh release upload app sabia.apk -R "$REPO" --clobber

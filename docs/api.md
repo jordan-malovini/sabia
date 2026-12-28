@@ -95,6 +95,9 @@ Se `/api/estado` não responder, a página entra em **modo demonstração** e si
 | `ligar` | `setor`, `minutos` | Põe o setor na fila (ou liga, se nada estiver regando). `minutos` é cortado no `tempoMaxMin` do setor. |
 | `parar` | `setor` | Encerra o setor, se for o atual, ou o tira da fila. |
 | `pular` | | Encerra o setor atual e segue a fila. |
+| `regarAgora` | `setor` (da fila) | Passa na frente sem desligar a bomba. O que rega volta para o começo da fila com o tempo que faltava. |
+| `mover` | `setor`, `posicoes` (-8 a 8, menos 0) | Sobe (negativo) ou desce um setor que espera na fila. |
+| `ajustarTempo` | `setor`, `minutos` (-240 a 240, menos 0) | Acrescenta ou tira tempo do setor que rega ou que espera. Tirar para em 1 min; aumentar para no `tempoMaxMin`, contando o que já regou. |
 | `pararTudo` | | Esvazia a fila, encerra o setor atual e descarta programas em espera, a retomada pendente e a rega atrasada. |
 | `programa` | `programa` (0 = A, 1 = B, 2 = C) | Põe na fila os setores do programa, com os tempos e o ajuste dele, mesmo que o programa esteja desligado ou hoje não seja dia de rega. |
 | `ciclo` | | Ciclo de teste: põe todos os setores ativos na fila, cada um com a duração padrão. |

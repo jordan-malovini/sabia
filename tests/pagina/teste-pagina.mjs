@@ -45,6 +45,30 @@ ok(await ev(`document.querySelector('#dlgLigar').open && document.querySelector(
 await ev(`document.querySelector('#dlgLigarMin').value=20`); await clicar('#dlgLigarOk'); await espera(500);
 ok(await ev(`[...document.querySelectorAll('#destaque .fila .item')].some(e=>e.textContent.includes('Setor 1 · 20 min'))`), "setor 1 entrou no fim da fila com 20 min");
 
+// mexer na rega em andamento: tempo, ordem e passar na frente
+const filaDemo = () => ev(`demo.fila.map(f=>f.setor).join(",")`);
+const antes = await ev(`demo.atual.restanteS`);
+await clicar('#destaque [data-tempo="5"]'); await espera(500);
+ok((await ev(`demo.atual.restanteS`)) - antes > 290, "+5 aumenta o tempo do setor que está regando");
+await clicar('#destaque [data-tempo="-1"]'); await espera(500);
+ok((await ev(`demo.atual.restanteS`)) - antes < 245, "−1 tira tempo");
+ok(await ev(`document.querySelector('#destaque [data-mover="-1"]').disabled`), "o primeiro da fila não sobe");
+await clicar('#destaque [data-mover="1"][data-setor="5"]'); await espera(500);
+ok((await filaDemo()) === "6,5,7,8,1", "▼ desce o setor 5 na fila");
+await clicar('#destaque [data-agora="8"]'); await espera(400);
+ok(await ev(`demo.atual.fase==='trocando' && demo.atual.setor===4`), "Agora começa a troca sem desligar a bomba");
+ok(await ev(`document.querySelector('#destaque').textContent.includes('Trocando para Setor 8') && !!document.querySelector('#destaque .bomba:not(.desligada)')`), "mostra a troca com a bomba ligada");
+await espera(2600);
+ok((await ev(`demo.atual.setor`)) === 8 && (await filaDemo()) === "4,6,5,7,1", "o setor 8 passa na frente e o 4 volta para o começo da fila");
+await clicar('[data-fila="1"]'); await espera(100);
+ok(await ev(`document.querySelector('#dlgFila').open && document.querySelector('#dlgFilaMin').textContent==='20 min'`), "tocar no nome abre o setor da fila");
+await clicar('#dlgFila [data-tempo="-5"]'); await espera(500);
+ok(await ev(`document.querySelector('#dlgFilaMin').textContent==='15 min'`), "o tempo do diálogo acompanha");
+await clicar('#dlgFilaTirar'); await espera(500);
+ok(await ev(`!document.querySelector('#dlgFila').open`) && (await filaDemo()) === "4,6,5,7", "Tirar da fila fecha o diálogo e tira o setor");
+await clicar('[data-ligar="1"]'); await espera(100);
+await ev(`document.querySelector('#dlgLigarMin').value=20`); await clicar('#dlgLigarOk'); await espera(500);
+
 // tirar da fila pelo ×
 await clicar('[data-tirar="5"]'); await espera(500);
 ok(await ev(`![...document.querySelectorAll('#destaque .fila .item')].some(e=>e.textContent.includes('Setor 5'))`), "× tira o setor 5 da fila");
@@ -158,6 +182,17 @@ ok(await ev(`document.querySelector('[data-cfg="chuvaAdiarMm"]').disabled`), "se
 await ev(`api.estado = async () => { throw new Error('offline') }; estadoApp.ultimaAtualizacao = Date.now() - 40000; desenharTopo();`);
 ok((await ev(`document.querySelector('#textoStatus').textContent`)) === "Sem resposta", "sem resposta vira alerta");
 ok(await ev(`document.querySelector('#app').classList.contains('desatualizado')`), "página acinzenta quando os dados ficam velhos");
+
+// dentro do app Android: exportar vai para o app e há o botão de trocar o endereço
+await cmd("Page.addScriptToEvaluateOnNewDocument", { source: `window.SabiaApp = { salvarArquivo: (...a) => { window.__salvo = a; }, mudarEndereco: () => { window.__mudou = true; } };` });
+await cmd("Page.navigate", { url: url.replace("#painel", "?app#ajustes") });
+for (let i = 0; i < 40; i++) { await espera(250); try { if (await ev(`!!window.SabiaApp && !!document.querySelector('#btnAppEndereco')`)) break; } catch {} }
+await clicar('#btnAppEndereco'); await espera(100);
+ok(await ev(`window.__mudou === true`), "no app, dá para trocar o endereço mesmo sem entrar");
+await clicar('#chipSessao'); await espera(100);
+await ev(`document.querySelector('#senhaEntrar').value='x'`); await clicar('#btnEntrarOk'); await espera(500);
+await clicar('#btnExportar'); await espera(200);
+ok(await ev(`!!window.__salvo && /^sabia-ajustes-\\d{4}-\\d{2}-\\d{2}\\.json$/.test(window.__salvo[0]) && JSON.parse(window.__salvo[2]).setores.length === 8`), "no app, exportar entrega o arquivo ao app");
 
 console.log(erros.length ? "ERROS JS:\n" + erros.join("\n") : "sem erros de JavaScript");
 if (erros.length || falhas) process.exitCode = 1;

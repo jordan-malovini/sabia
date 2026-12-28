@@ -376,17 +376,28 @@ static bool mesmosSetores(const PontoSalvo& a, const PontoSalvo& b) {
   return true;
 }
 
-// Grava quando a fila muda e, enquanto rega, uma vez por minuto (para o tempo
-// que falta ficar certo sem gastar a memória flash).
+// Grava quando a fila muda (ou a pessoa muda um tempo) e, enquanto rega, uma vez
+// por minuto (para o tempo que falta ficar certo sem gastar a memória flash).
 static void salvarPontoSePreciso() {
   if (retomada.aguardando()) return;  // não apaga o ponto antes de retomar
+  static uint32_t revisaoGravada = 0;
   PontoSalvo atual = capturarPonto(controlador, minutoAgora());
-  bool mudou = !mesmosSetores(atual, ultimoPonto);
+  bool mudou = !mesmosSetores(atual, ultimoPonto) || controlador.revisao() != revisaoGravada;
   bool passouUmMinuto = atual.n > 0 && millis() - ultimoPontoMs >= 60000UL;
   if (!mudou && !passouUmMinuto) return;
   memoria.putBytes("ponto", &atual, sizeof(atual));
   ultimoPonto = atual;
   ultimoPontoMs = millis();
+  revisaoGravada = controlador.revisao();
+}
+
+// Um setor passou na frente pela tela ou pela página: fica no registro.
+static void registrarTrocaNaHora() {
+  uint8_t setor = controlador.consumirTrocaNaHora();
+  if (setor == 0) return;
+  char texto[TAMANHO_EVENTO];
+  snprintf(texto, sizeof(texto), "Ordem da rega mudada: setor %u passou na frente", setor);
+  registrarEvento(texto);
 }
 
 // ---------------------------------------------------------------------------
@@ -868,6 +879,7 @@ void loop() {
   DadosTela dados = lerDados();
   if (dados.temHora) rodarAgenda(dados);  // sem relógio, a agenda não roda
   if (interfaceAtualizar(controlador, agenda, retomada, dados, agora)) salvarAgenda();
+  registrarTrocaNaHora();
   caixaPreta.etapaLoop = ETAPA_PONTO;
   conferirPluviometro();
   salvarPontoSePreciso();

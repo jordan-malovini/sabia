@@ -21,10 +21,12 @@ O projeto substitui um controlador antigo que só trabalhava em ciclo e exigia i
 ## Principais funções
 
 - 8 setores com agenda própria, ou em ciclo, sempre um setor por vez, com fila.
+- Durante a rega, muda a ordem da fila e o tempo de cada setor, sem desligar a bomba.
 - Comando da bomba sincronizado com as válvulas.
 - Estação meteorológica: pluviômetro basculante impresso em 3D, temperatura, umidade, pressão e luz.
 - Balanço hídrico por setor, com a evaporação (ET0) da internet (Open-Meteo) ou calculada pelo sensor (Hargreaves).
 - Página web local com painel, histórico em gráficos e download em CSV.
+- [App Android](app-android/) que abre a página com um toque, ligando o Tailscale quando está fora de casa.
 - Registro em flash e cartão SD, com envio opcional ao Google Drive.
 - E-mail de alerta quando uma rega não acontece ou o controlador fica sem dar sinal.
 - Funciona sem rede: a agenda continua, e o ESP cria o próprio Wi-Fi como acesso alternativo.
@@ -51,6 +53,7 @@ Em montagem na bancada. O firmware roda na placa, com relógio, sensor de clima,
 | [docs/mapa-de-pinos.md](docs/mapa-de-pinos.md) | GPIOs do ESP32-S3 e endereços I2C |
 | [docs/api.md](docs/api.md) | Comunicação entre a página web e o firmware |
 | [docs/acesso-remoto.md](docs/acesso-remoto.md) | Acesso de fora de casa pelo Tailscale |
+| [app-android/](app-android/README.md) | O app Android: instalar e montar |
 | [docs/drive.md](docs/drive.md) | Envio do registro ao Google Drive |
 | [tools/painel/](tools/painel/README.md) | Painel no computador a partir das planilhas |
 | [docs/decisoes/](docs/decisoes/) | Por que cada escolha foi feita (agenda por programas, por exemplo) |
@@ -118,6 +121,7 @@ Bibliotecas em uso: U8g2 (display), RTClib (relógio), ArduinoJson (API da pági
 sabia/
 ├── README.md
 ├── CHANGELOG.md
+├── app-android/   app que abre o Sabiá com um toque
 ├── docs/          requisitos, arquitetura, hardware, pinos, diário e decisões
 ├── firmware/      código (src) e página web (data)
 ├── hardware/      esquemáticos, PCB, caixa 3D e lista de materiais

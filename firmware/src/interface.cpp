@@ -89,6 +89,7 @@ enum class Tela : uint8_t {
   ProgDiasModo, ProgDiasSemana, EditIntervalo,
   ProgTempos, EditTempo,                // tempo de cada setor
   EditAjuste,
+  TempoRega, Fila, FilaMenu,            // mexer na rega em andamento
 };
 
 // Itens do menu principal
@@ -96,12 +97,17 @@ static const uint8_t ITEM_CICLO = NUM_SETORES;
 static const uint8_t ITEM_PROGRAMA = NUM_SETORES + 1;  // um item por programa (A, B, C)
 static const uint8_t ITEM_PROGRAMAR = ITEM_PROGRAMA + NUM_PROGRAMAS;
 static const uint8_t ITEM_CHUVA = ITEM_PROGRAMAR + 1;
-static const uint8_t ITEM_PAUSAR = ITEM_PROGRAMAR + 2;  // "Pausar rega" ou "Retomar rega"
-static const uint8_t ITEM_PULAR = ITEM_PROGRAMAR + 3;
-static const uint8_t ITEM_PARAR = ITEM_PROGRAMAR + 4;
-static const uint8_t ITEM_VOLTAR = ITEM_PROGRAMAR + 5;
-static const uint8_t NUM_ITENS = ITEM_PROGRAMAR + 6;
+static const uint8_t ITEM_TEMPO = ITEM_PROGRAMAR + 2;   // mais ou menos tempo no setor que rega
+static const uint8_t ITEM_FILA = ITEM_PROGRAMAR + 3;    // ordem dos que esperam
+static const uint8_t ITEM_PAUSAR = ITEM_PROGRAMAR + 4;  // "Pausar rega" ou "Retomar rega"
+static const uint8_t ITEM_PULAR = ITEM_PROGRAMAR + 5;
+static const uint8_t ITEM_PARAR = ITEM_PROGRAMAR + 6;
+static const uint8_t ITEM_VOLTAR = ITEM_PROGRAMAR + 7;
+static const uint8_t NUM_ITENS = ITEM_PROGRAMAR + 8;
 static bool regaPausada = false;  // atualizado a cada volta, para o texto do menu
+
+// Itens do menu de um setor que espera na fila
+enum : uint8_t { FM_AGORA, FM_SUBIR, FM_DESCER, FM_TEMPO, FM_TIRAR, FM_VOLTAR, FM_TOTAL };
 
 // Itens do menu de um programa
 enum : uint8_t { PM_ATIVO, PM_HORARIOS, PM_DIAS, PM_TEMPOS, PM_AJUSTE, PM_INICIAR, PM_VOLTAR, PM_TOTAL };
@@ -116,6 +122,13 @@ static uint8_t curProg = 0, curProgMenu = 0, curSlot = 0, curSetor = 0, curDia =
 static int16_t valor = 0;        // valor em edição (hora, minuto, minutos, %, dias)
 static int16_t horaEditada = 0;
 static uint8_t modoEditado = 0;
+static const Controlador* rega = nullptr;  // para os textos das listas da fila
+static uint8_t curFila = 0, curFilaMenu = 0;
+static uint8_t setorFila = 0;              // setor escolhido na fila (a posição pode mudar)
+static uint8_t setorTempo = 0;             // setor com o tempo em edição
+static int16_t deltaMin = 0;               // quanto vai acrescentar ou tirar
+static bool tempoVeioDaFila = false;
+static uint32_t ultimoToqueMs = 0;         // giro ou clique; regando, ultimaAcaoMs anda sozinho
 static uint32_t ultimaAcaoMs = 0, ultimoDesenhoMs = 0, inicioMs = 0;
 static bool redesenhar = true;
 static char aviso[24] = "";
@@ -134,6 +147,49 @@ static const char* textoResultado(Resultado r) {
     case Resultado::SetorDesativado: return "Setor desativado";
     default: return "Invalido";
   }
+}
+
+static const char* textoMudanca(Mudanca m) {
+  switch (m) {
+    case Mudanca::Feita: return "Feito";
+    case Mudanca::ForaDaFila: return "Saiu da fila";
+    case Mudanca::EmTroca: return "Trocando: espere";
+    case Mudanca::NoLimite: return "No limite";
+  }
+  return "?";
+}
+
+// O setor que está regando ou, na troca de válvulas, o que está entrando.
+static uint8_t setorDaVez(const Controlador& c) {
+  return c.estado() == Estado::Trocando ? c.proximoSetor() : c.setorAtivo();
+}
+
+// Posição do setor na fila, ou -1.
+static int posicaoNaFila(const Controlador& c, uint8_t setor) {
+  for (size_t i = 0; i < c.tamanhoFila(); i++) {
+    if (c.itemFila(i).setor == setor) return static_cast<int>(i);
+  }
+  return -1;
+}
+
+// Abre a edição do tempo, já contando os passos que o botão girou.
+static void girarTempo(const Controlador& c, int32_t passos) {
+  int32_t um = passos > 0 ? 1 : -1;
+  for (int32_t i = 0; i < abs(passos); i++) {
+    // Só anda se muda alguma coisa: para no mínimo e no máximo do setor.
+    if (c.faltaComAjuste(setorTempo, (deltaMin + um) * 60) == c.faltaComAjuste(setorTempo, deltaMin * 60)) break;
+    deltaMin += um;
+  }
+}
+
+static bool abrirTempo(const Controlador& c, uint8_t setor, bool daFila, int32_t passos) {
+  if (c.faltaComAjuste(setor, 0) == 0) return false;
+  setorTempo = setor;
+  deltaMin = 0;
+  tempoVeioDaFila = daFila;
+  girarTempo(c, passos);
+  telaAtual = Tela::TempoRega;
+  return true;
 }
 
 // Move um cursor de lista, dando a volta nas pontas.
@@ -162,7 +218,7 @@ static void titulo(const char* texto) {
 
 static void dica(const char* texto) {
   tela.setFont(u8g2_font_5x8_tf);
-  centralizar(texto, 63);
+  centralizar(texto, 61);  // 61: cabem as pernas do g, do p e do q
 }
 
 // Lista de 4 linhas com o item selecionado em destaque.
@@ -225,10 +281,23 @@ static void itemPrincipal(uint8_t item, char* saida, size_t tamanho, const Agend
   else if (item < ITEM_PROGRAMAR) snprintf(saida, tamanho, "Programa %c agora", 'A' + (item - ITEM_PROGRAMA));
   else if (item == ITEM_PROGRAMAR) strlcpy(saida, "Programar agenda", tamanho);
   else if (item == ITEM_CHUVA) strlcpy(saida, "Pausa por chuva", tamanho);
+  else if (item == ITEM_TEMPO) strlcpy(saida, "Tempo da rega", tamanho);
+  else if (item == ITEM_FILA) strlcpy(saida, "Fila / ordem", tamanho);
   else if (item == ITEM_PAUSAR) strlcpy(saida, regaPausada ? "Retomar rega" : "Pausar rega", tamanho);
   else if (item == ITEM_PULAR) strlcpy(saida, "Pular setor", tamanho);
   else if (item == ITEM_PARAR) strlcpy(saida, "Parar tudo", tamanho);
   else strlcpy(saida, "Voltar", tamanho);
+}
+
+static void itemDaFila(uint8_t item, char* saida, size_t tamanho, const Agenda&) {
+  if (rega == nullptr || item >= rega->tamanhoFila()) { strlcpy(saida, "Voltar", tamanho); return; }
+  Pedido p = rega->itemFila(item);
+  snprintf(saida, tamanho, "%u. Setor %u  %lu min", item + 1, p.setor, static_cast<unsigned long>((p.duracaoS + 59) / 60));
+}
+
+static void itemFilaMenu(uint8_t item, char* saida, size_t tamanho, const Agenda&) {
+  static const char* const TEXTOS[FM_TOTAL] = {"Regar agora", "Subir na fila", "Descer na fila", "Mudar o tempo", "Tirar da fila", "Voltar"};
+  strlcpy(saida, item < FM_TOTAL ? TEXTOS[item] : "?", tamanho);
 }
 
 static void itemProgLista(uint8_t item, char* saida, size_t tamanho, const Agenda& agenda) {
@@ -381,7 +450,7 @@ static void desenharEstado(Controlador& c, Agenda& agenda, const DadosTela& d, u
     centralizar(linha, 53);
   }
 
-  dica("clique: menu");
+  dica(c.setorAtivo() != 0 ? "gire: tempo clique: menu" : "clique: menu");
 }
 
 static void desenharDiasSemana(const Agenda& agenda) {
@@ -477,6 +546,7 @@ static void desenharRepouso(const DadosTela& d) {
 bool interfaceAtualizar(Controlador& c, Agenda& agenda, Retomada& retomada, const DadosTela& d, uint32_t agoraMs) {
   bool agendaMudou = false;
   regaPausada = c.pausado();
+  rega = &c;
   int32_t passos = lerPassos();
   Clique clique = lerBotao(agoraMs);
   bool mexeu = passos != 0 || clique != Clique::Nenhum;
@@ -521,7 +591,7 @@ bool interfaceAtualizar(Controlador& c, Agenda& agenda, Retomada& retomada, cons
   }
 
   bool curto = clique == Clique::Curto, longo = clique == Clique::Longo;
-  if (mexeu) { ultimaAcaoMs = agoraMs; redesenhar = true; }
+  if (mexeu) { ultimaAcaoMs = ultimoToqueMs = agoraMs; redesenhar = true; }
   Programa& p = agenda.programa(progSel);
 
   switch (telaAtual) {
@@ -541,6 +611,8 @@ bool interfaceAtualizar(Controlador& c, Agenda& agenda, Retomada& retomada, cons
         c.pararTudo();
         agenda.cancelarPerdidos();
         avisar("Parando tudo", agoraMs);
+      } else if (passos != 0) {
+        abrirTempo(c, setorDaVez(c), false, passos);  // girar com algo regando: mudar o tempo
       }
       break;
 
@@ -548,6 +620,19 @@ bool interfaceAtualizar(Controlador& c, Agenda& agenda, Retomada& retomada, cons
       girar(itemMenu, passos, NUM_ITENS);
       if (longo || (curto && itemMenu == ITEM_VOLTAR)) {
         telaAtual = Tela::Estado;
+      } else if (curto && itemMenu == ITEM_TEMPO) {
+        if (!abrirTempo(c, setorDaVez(c), false, 0)) {
+          avisar("Nada regando agora", agoraMs);
+          telaAtual = Tela::Estado;
+        }
+      } else if (curto && itemMenu == ITEM_FILA) {
+        if (c.tamanhoFila() == 0) {
+          avisar("Fila vazia", agoraMs);
+          telaAtual = Tela::Estado;
+        } else {
+          curFila = 0;
+          telaAtual = Tela::Fila;
+        }
       } else if (curto && itemMenu == ITEM_PAUSAR) {
         if (c.pausado()) {
           c.retomar();
@@ -630,6 +715,71 @@ bool interfaceAtualizar(Controlador& c, Agenda& agenda, Retomada& retomada, cons
         telaAtual = Tela::Estado;
       }
       break;
+
+    // ----- Mexer na rega em andamento -----
+    case Tela::TempoRega:
+      if (c.faltaComAjuste(setorTempo, 0) == 0) {  // acabou de regar ou saiu da fila
+        avisar("Esse setor ja terminou", agoraMs);
+        telaAtual = Tela::Estado;
+        redesenhar = true;
+        break;
+      }
+      if (passos != 0) girarTempo(c, passos);
+      if (curto && deltaMin != 0) {
+        Mudanca m = c.ajustarTempo(setorTempo, deltaMin * 60);
+        if (m == Mudanca::Feita) snprintf(aviso, sizeof(aviso), "Setor %u: %+d min", setorTempo, deltaMin);
+        else strlcpy(aviso, textoMudanca(m), sizeof(aviso));
+        avisoAteMs = agoraMs + 2500;
+      }
+      if (curto || longo) telaAtual = tempoVeioDaFila ? Tela::FilaMenu : Tela::Estado;
+      break;
+
+    case Tela::Fila: {
+      uint8_t n = static_cast<uint8_t>(c.tamanhoFila());
+      if (curFila > n) curFila = n;
+      girar(curFila, passos, n + 1);
+      if (longo || (curto && curFila == n)) {
+        telaAtual = Tela::Menu;
+      } else if (curto) {
+        setorFila = c.itemFila(curFila).setor;
+        curFilaMenu = 0;
+        telaAtual = Tela::FilaMenu;
+      }
+      break;
+    }
+
+    case Tela::FilaMenu: {
+      int pos = posicaoNaFila(c, setorFila);
+      if (pos < 0) {  // começou a regar ou saiu da fila
+        telaAtual = Tela::Estado;
+        redesenhar = true;
+        break;
+      }
+      girar(curFilaMenu, passos, FM_TOTAL);
+      if (longo || (curto && curFilaMenu == FM_VOLTAR)) {
+        curFila = static_cast<uint8_t>(pos);
+        telaAtual = Tela::Fila;
+      } else if (curto && curFilaMenu == FM_AGORA) {
+        Mudanca m = c.regarAgora(setorFila);
+        if (m == Mudanca::Feita) {
+          snprintf(aviso, sizeof(aviso), "Agora: setor %u", setorFila);
+          avisoAteMs = agoraMs + 2500;
+          telaAtual = Tela::Estado;
+        } else {
+          avisar(textoMudanca(m), agoraMs);
+          telaAtual = Tela::Estado;
+        }
+      } else if (curto && (curFilaMenu == FM_SUBIR || curFilaMenu == FM_DESCER)) {
+        c.mover(setorFila, curFilaMenu == FM_SUBIR ? -1 : 1);  // fica no menu para subir de novo
+      } else if (curto && curFilaMenu == FM_TEMPO) {
+        abrirTempo(c, setorFila, true, 0);
+      } else if (curto && curFilaMenu == FM_TIRAR) {
+        c.parar(setorFila);
+        curFila = 0;
+        telaAtual = c.tamanhoFila() > 0 ? Tela::Fila : Tela::Estado;
+      }
+      break;
+    }
 
     // ----- Programar a agenda -----
     case Tela::ProgLista:
@@ -783,8 +933,11 @@ bool interfaceAtualizar(Controlador& c, Agenda& agenda, Retomada& retomada, cons
       break;
   }
 
-  // Sem mexer por 30 s, volta para a tela de estado.
-  if (telaAtual != Tela::Boot && telaAtual != Tela::Estado && agoraMs - ultimaAcaoMs > 30000) {
+  // Sem mexer por 30 s, volta para a tela de estado. Nas telas da rega em
+  // andamento conta o último toque, porque regando a tela não "esfria".
+  bool telaDaRega = telaAtual == Tela::TempoRega || telaAtual == Tela::Fila || telaAtual == Tela::FilaMenu;
+  if (telaAtual != Tela::Boot && telaAtual != Tela::Estado &&
+      agoraMs - (telaDaRega ? ultimoToqueMs : ultimaAcaoMs) > 30000) {
     telaAtual = Tela::Estado;
     redesenhar = true;
   }
@@ -854,6 +1007,25 @@ bool interfaceAtualizar(Controlador& c, Agenda& agenda, Retomada& retomada, cons
     case Tela::EditAjuste:
       snprintf(texto, sizeof(texto), "%d%%", valor);
       desenharValor(cab, "Ajuste dos tempos", texto, "100% = tempo normal");
+      break;
+    case Tela::TempoRega: {
+      snprintf(cab, sizeof(cab), "Tempo: setor %u", setorTempo);
+      uint32_t falta = c.faltaComAjuste(setorTempo, deltaMin * 60);
+      snprintf(texto, sizeof(texto), "%lu min", static_cast<unsigned long>((falta + 59) / 60));
+      char legenda[26];
+      const char* verbo = setorTempo == c.setorAtivo() ? "Vai faltar" : "Vai regar por";
+      if (deltaMin == 0) strlcpy(legenda, verbo, sizeof(legenda));
+      else snprintf(legenda, sizeof(legenda), "%s (%+d)", verbo, deltaMin);
+      desenharValor(cab, legenda, texto, "gire: +/-  clique: ok");
+      break;
+    }
+    case Tela::Fila:
+      desenharLista("Fila de rega", static_cast<uint8_t>(c.tamanhoFila()) + 1, curFila, itemDaFila, agenda);
+      break;
+    case Tela::FilaMenu:
+      snprintf(cab, sizeof(cab), "Setor %u: %do de %u", setorFila, posicaoNaFila(c, setorFila) + 1,
+               static_cast<unsigned>(c.tamanhoFila()));
+      desenharLista(cab, FM_TOTAL, curFilaMenu, itemFilaMenu, agenda);
       break;
   }
   tela.sendBuffer();
