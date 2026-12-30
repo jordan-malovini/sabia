@@ -3,14 +3,13 @@
     package="io.github.jordanmalovini.sabia">
 
   <uses-permission android:name="android.permission.INTERNET" />
+  <!-- Para o Tailscale do app saber quando o celular muda de rede. -->
+  <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
 
-  <!-- Para saber se o Tailscale está instalado (Android 11+). -->
-  <queries>
-    <package android:name="com.tailscale.ipn" />
-  </queries>
-
-  <!-- A página do controlador é http (dentro da rede de casa ou do Tailscale, que já cifra). -->
+  <!-- A página do controlador é http (dentro da rede de casa ou do Tailscale, que já cifra).
+       extractNativeLibs: o Tailscale do app é um programa, e precisa ficar no disco para rodar. -->
   <application
+      android:extractNativeLibs="true"
       android:label="Sabiá"
       android:icon="@mipmap/ic_launcher"
       android:theme="@style/Tema"
@@ -27,5 +26,8 @@
         <category android:name="android.intent.category.LAUNCHER" />
       </intent-filter>
     </activity>
+
+    <!-- Desliga o Tailscale do app depois que a pessoa sai. -->
+    <service android:name=".Desligador" android:exported="false" />
   </application>
 </manifest>

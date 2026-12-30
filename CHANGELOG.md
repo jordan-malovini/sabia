@@ -9,7 +9,8 @@ Formato: uma seção por versão, da mais nova para a mais antiga.
   O setor que estava regando volta para a fila com o tempo que faltava.
 - Mais ou menos tempo (−5, −1, +1, +5 min na página; girando o botão na tela), até o máximo do setor.
 - Na tela, o menu ganhou "Tempo da rega" e "Fila / ordem".
-- App Android que abre a página com um toque e liga o Tailscale sozinho quando precisa (`app-android/`).
+- App Android que abre a página com um toque, em casa ou fora (`app-android/`).
+- O Tailscale vai dentro do app: não precisa do app do Tailscale nem de VPN, e desliga quando a pessoa sai.
 - Tirar da fila durante uma troca de setor também tira o setor que acabou de sair.
 
 ### Prazos em horas e Telegram (24/12/2026)

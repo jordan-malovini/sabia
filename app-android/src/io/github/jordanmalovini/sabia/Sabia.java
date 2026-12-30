@@ -71,9 +71,9 @@ final class Sabia {
   }
 
   /** Pergunta o estado ao endereço. null se não responder como o Sabiá. */
-  static Resposta sondar(String endereco, int conexaoMs, int leituraMs) {
+  static Resposta sondar(String endereco, String cookie, int conexaoMs, int leituraMs) {
     try {
-      String corpo = new String(baixar(url(endereco) + "api/estado", null, conexaoMs, leituraMs), "UTF-8");
+      String corpo = new String(baixar(url(endereco) + "api/estado", cookie, conexaoMs, leituraMs), "UTF-8");
       return pareceSabia(corpo) ? new Resposta(ipDeCasa(corpo)) : null;
     } catch (IOException e) {
       return null;

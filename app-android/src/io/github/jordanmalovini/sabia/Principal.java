@@ -2,11 +2,13 @@ package io.github.jordanmalovini.sabia;
 
 import android.app.Activity;
 import android.content.ActivityNotFoundException;
+import android.content.ClipData;
+import android.content.ClipboardManager;
 import android.content.Intent;
 import android.content.SharedPreferences;
-import android.content.pm.PackageManager;
 import android.graphics.Typeface;
 import android.graphics.drawable.GradientDrawable;
+import android.net.ConnectivityManager;
 import android.net.Uri;
 import android.os.Bundle;
 import android.os.SystemClock;
@@ -22,6 +24,7 @@ import android.webkit.ValueCallback;
 import android.webkit.WebChromeClient;
 import android.webkit.WebResourceError;
 import android.webkit.WebResourceRequest;
+import android.webkit.WebResourceResponse;
 import android.webkit.WebSettings;
 import android.webkit.WebView;
 import android.webkit.WebViewClient;
@@ -38,15 +41,14 @@ import java.io.IOException;
 import java.io.OutputStream;
 
 /**
- * O app do Sabiá: acha o controlador (no Wi-Fi de casa ou ligando o Tailscale)
- * e mostra a página dele. Todas as funções continuam na página, então o app
- * quase nunca precisa mudar.
+ * O app do Sabiá: acha o controlador (no Wi-Fi de casa ou pelo Tailscale que vai
+ * dentro do app), mostra a página dele e, na saída, desliga o Tailscale.
+ * Todas as funções continuam na página, então o app quase nunca precisa mudar.
  */
 public class Principal extends Activity {
-  private static final String TAILSCALE = "com.tailscale.ipn";
-  private static final String CONECTAR_TAILSCALE = "com.tailscale.ipn.CONNECT_VPN";
   private static final int PEDIDO_ARQUIVO = 1;
   private static final int PEDIDO_SALVAR = 2;
+  private static final String SEM_REDE = "O celular está sem internet. Ligue o Wi-Fi ou os dados móveis.";
   private static final long ESPERA_TAILSCALE_MS = 45000;
 
   private static final int FUNDO = 0xFFF6F4EE;
@@ -54,7 +56,7 @@ public class Principal extends Activity {
   private static final int SUAVE = 0xFF55635B;
   private static final int VERDE = 0xFF2F6B4F;
 
-  private enum Tela { AJUSTE, CONECTANDO, ERRO, PAGINA }
+  private enum Tela { AJUSTE, CONECTANDO, ENTRAR, ERRO, PAGINA }
 
   private SharedPreferences ajustes;
   private WebView pagina;
@@ -66,11 +68,15 @@ public class Principal extends Activity {
   private String aberto;             // endereço carregado na página
   private ValueCallback<Uri[]> retornoArquivo;
   private byte[] paraSalvar;
+  private boolean saidaEsperada;     // abrimos outra tela e a pessoa vai voltar
+  private boolean teste;             // "Sabiá teste": vai sempre pelo Tailscale do app
 
   @Override
   protected void onCreate(Bundle salvo) {
     super.onCreate(salvo);
     ajustes = getSharedPreferences("sabia", MODE_PRIVATE);
+    teste = getPackageName().endsWith(".teste");
+    Desligador.religar = false;
     montar();
     if (ajustes.getString("tailscale", "").isEmpty() && ajustes.getString("casa", "").isEmpty()) {
       mostrarAjuste();
@@ -85,66 +91,115 @@ public class Principal extends Activity {
 
   private void conectar() {
     final int minha = ++tentativa;
-    final String casa = ajustes.getString("casa", "");
+    final String casa = enderecoDeCasa();
     final String tailscale = ajustes.getString("tailscale", "");
     mostrarEspera("Procurando o Sabiá…");
     new Thread(new Runnable() {
       @Override
       public void run() {
         if (!casa.isEmpty()) {  // no Wi-Fi de casa nem precisa do Tailscale
-          Sabia.Resposta r = Sabia.sondar(casa, 1500, 3000);
+          Sabia.Resposta r = Sabia.sondar(casa, null, 1500, 3000);
           if (r != null) {
             achou(minha, casa, r);
             return;
           }
         }
         if (tailscale.isEmpty()) {
-          falhou(minha, "Não achei o Sabiá em " + casa + ".\nO celular está no Wi-Fi de casa?");
+          falhou(minha, teste
+              ? "O Sabiá teste usa só o Tailscale: falta o endereço 100.x.y.z."
+              : "Não achei o Sabiá em " + casa + ".\nO celular está no Wi-Fi de casa?");
           return;
         }
-        if (!temTailscale()) {
-          falhou(minha, "Fora de casa o app usa o Tailscale, e ele não está instalado neste celular.");
-          return;
-        }
-        ligarTailscale(minha);
-        long fim = SystemClock.elapsedRealtime() + ESPERA_TAILSCALE_MS;
-        do {
-          Sabia.Resposta r = Sabia.sondar(tailscale, 5000, 8000);
-          if (r != null) {
-            achou(minha, tailscale, r);
-            return;
-          }
-          SystemClock.sleep(1000);
-        } while (minha == tentativa && SystemClock.elapsedRealtime() < fim);
-        falhou(minha, "O Sabiá não respondeu.\n\nConfira se o Tailscale está ligado (abra o app dele uma vez), "
-            + "se o celular tem internet e se o controlador está com energia.");
+        peloTailscale(minha, tailscale);
       }
     }).start();
   }
 
-  private boolean temTailscale() {
+  /** O endereço da rede de casa que vale tentar, ou "". */
+  private String enderecoDeCasa() {
+    return teste ? "" : ajustes.getString("casa", "");
+  }
+
+  /** Liga o Tailscale do app, pede a entrada na conta se faltar e espera o controlador. */
+  private void peloTailscale(int minha, String destino) {
+    if (!temRede()) {
+      falhou(minha, SEM_REDE);
+      return;
+    }
+    Tunel tunel;
     try {
-      getPackageManager().getPackageInfo(TAILSCALE, 0);
-      return true;
-    } catch (PackageManager.NameNotFoundException e) {
-      return false;
+      tunel = TunelDoApp.ligar(getApplicationContext(), destino, teste ? "sabia-app-teste" : "sabia-app");
+    } catch (IOException e) {
+      falhou(minha, "O Tailscale do app não abriu neste celular.\n" + e.getMessage());
+      return;
+    }
+    situar(minha, "Conectando pelo Tailscale…");
+    long limite = SystemClock.elapsedRealtime() + ESPERA_TAILSCALE_MS;
+    String mostrado = null;  // o que a tela de espera por você está mostrando
+    while (minha == tentativa) {
+      if (!tunel.vivo()) {
+        String erro = tunel.erro();
+        if (erro != null && erro.contains("netlinkrib")) falhou(minha, SEM_REDE);  // é como o Go diz isso
+        else falhou(minha, "O Tailscale do app parou." + (erro == null ? "" : "\n" + erro));
+        return;
+      }
+      String estado = tunel.estado();
+      String entrar = tunel.entrar();
+      boolean faltaEntrar = estado.equals("NeedsLogin") && entrar != null;
+      boolean faltaAprovar = estado.equals("NeedsMachineAuth");
+      if (faltaEntrar || faltaAprovar) {  // depende de você: sem prazo
+        String agora = faltaEntrar ? entrar : "";
+        if (!agora.equals(mostrado)) pedirEntrada(minha, faltaEntrar ? entrar : null);
+        mostrado = agora;
+        limite = SystemClock.elapsedRealtime() + ESPERA_TAILSCALE_MS;
+      } else if (estado.equals("Running") && tunel.porta() > 0) {
+        if (mostrado != null) esperarDeNovo(minha);
+        mostrado = null;
+        String endereco = "127.0.0.1:" + tunel.porta();
+        Sabia.Resposta r = Sabia.sondar(endereco, TunelDoApp.cookie(), 5000, 10000);
+        if (r != null) {
+          achou(minha, endereco, r);
+          return;
+        }
+      }
+      if (SystemClock.elapsedRealtime() > limite) {
+        falhou(minha, "O Sabiá não respondeu.\n\nConfira se o celular tem internet, se o controlador "
+            + "está com energia e se o endereço está certo.\n\nSe você instalou o app várias vezes, apague "
+            + "os aparelhos antigos no painel do Tailscale.");
+        return;
+      }
+      SystemClock.sleep(500);
     }
   }
 
-  /** Manda o app do Tailscale ligar a VPN. Se faltar login ou permissão, ele mesmo abre e pede. */
-  private void ligarTailscale(final int minha) {
+  /** O celular está em alguma rede (Wi-Fi ou dados)? */
+  private boolean temRede() {
+    return ((ConnectivityManager) getSystemService(CONNECTIVITY_SERVICE)).getActiveNetwork() != null;
+  }
+
+  private void situar(final int minha, final String frase) {
     runOnUiThread(new Runnable() {
       @Override
       public void run() {
-        if (minha != tentativa) return;
-        situacao.setText("Ligando o Tailscale…");
-        try {
-          startActivity(new Intent(CONECTAR_TAILSCALE).setPackage(TAILSCALE));
-        } catch (ActivityNotFoundException e) {  // Tailscale antigo: só aceita o aviso em segundo plano
-          sendBroadcast(new Intent(CONECTAR_TAILSCALE).setClassName(TAILSCALE, TAILSCALE + ".IPNReceiver"));
-        } catch (SecurityException e) {
-          aviso("Não consegui ligar o Tailscale. Abra o app dele.");
-        }
+        if (minha == tentativa && tela == Tela.CONECTANDO) situacao.setText(frase);
+      }
+    });
+  }
+
+  private void esperarDeNovo(final int minha) {
+    runOnUiThread(new Runnable() {
+      @Override
+      public void run() {
+        if (minha == tentativa) mostrarEspera("Conectando pelo Tailscale…");
+      }
+    });
+  }
+
+  private void pedirEntrada(final int minha, final String endereco) {
+    runOnUiThread(new Runnable() {
+      @Override
+      public void run() {
+        if (minha == tentativa) mostrarEntrada(endereco);
       }
     });
   }
@@ -155,6 +210,9 @@ public class Principal extends Activity {
       public void run() {
         if (minha != tentativa) return;
         guardarEnderecoDeCasa(r.ipDeCasa);
+        if (ehDoTunel(endereco)) {  // a página precisa da chave para passar pela ponte
+          CookieManager.getInstance().setCookie(Sabia.url(endereco), TunelDoApp.cookie() + "; Path=/; HttpOnly");
+        }
         abrirPagina(endereco);
       }
     });
@@ -162,7 +220,7 @@ public class Principal extends Activity {
 
   /** Aprende o IP de casa para, da próxima vez, entrar direto sem o Tailscale. */
   private void guardarEnderecoDeCasa(String ip) {
-    if (ip == null || !ajustes.getBoolean("casaAutomatica", true)) return;
+    if (teste || ip == null || !ajustes.getBoolean("casaAutomatica", true)) return;
     ajustes.edit().putString("casa", ip).apply();
   }
 
@@ -176,15 +234,26 @@ public class Principal extends Activity {
   }
 
   /** Voltando ao app: se o caminho até o controlador caiu, conecta de novo. */
+  private static boolean ehDoTunel(String endereco) {
+    return endereco.startsWith("127.0.0.1:");
+  }
+
+  private static String chaveDe(String endereco) {
+    return ehDoTunel(endereco) ? TunelDoApp.cookie() : null;
+  }
+
   private void conferirPagina() {
     final int minha = tentativa;
     final String endereco = aberto;
     new Thread(new Runnable() {
       @Override
       public void run() {
-        if (Sabia.sondar(endereco, 4000, 6000) != null) return;
-        SystemClock.sleep(1500);
-        if (Sabia.sondar(endereco, 4000, 6000) != null) return;
+        boolean ponteCaiu = ehDoTunel(endereco) && TunelDoApp.ligada() == null;
+        if (!ponteCaiu) {
+          if (Sabia.sondar(endereco, chaveDe(endereco), 4000, 6000) != null) return;
+          SystemClock.sleep(1500);
+          if (Sabia.sondar(endereco, chaveDe(endereco), 4000, 6000) != null) return;
+        }
         runOnUiThread(new Runnable() {
           @Override
           public void run() {
@@ -195,17 +264,22 @@ public class Principal extends Activity {
     }).start();
   }
 
-  /** Na tela de erro, ao voltar (do Tailscale, por exemplo): tenta sem abrir nada. */
+  /** Na tela de erro, ao voltar ao app: tenta de novo sem trocar de tela. */
   private void conferirCaladinho() {
     final int minha = tentativa;
-    final String casa = ajustes.getString("casa", "");
-    final String tailscale = ajustes.getString("tailscale", "");
+    final String casa = enderecoDeCasa();
+    Tunel tunel = TunelDoApp.ligada();
+    if (tunel == null && !ajustes.getString("tailscale", "").isEmpty()) {
+      conectar();  // o Tailscale do app tinha parado (sem internet, por exemplo)
+      return;
+    }
+    final String ponte = tunel != null && tunel.porta() > 0 ? "127.0.0.1:" + tunel.porta() : "";
     new Thread(new Runnable() {
       @Override
       public void run() {
-        for (String endereco : new String[] {casa, tailscale}) {
+        for (String endereco : new String[] {casa, ponte}) {
           if (endereco.isEmpty()) continue;
-          Sabia.Resposta r = Sabia.sondar(endereco, 4000, 6000);
+          Sabia.Resposta r = Sabia.sondar(endereco, chaveDe(endereco), 4000, 6000);
           if (r != null) {
             achou(minha, endereco, r);
             return;
@@ -225,7 +299,7 @@ public class Principal extends Activity {
   }
 
   // ---------------------------------------------------------------------
-  // Telas do app (fora a página, são três: endereço, esperando e erro)
+  // Telas do app (fora a página: endereço, esperando, entrar na conta e erro)
   // ---------------------------------------------------------------------
 
   private void montar() {
@@ -253,7 +327,7 @@ public class Principal extends Activity {
     painel.removeAllViews();
     pagina.setVisibility(View.INVISIBLE);
     moldura.setVisibility(View.VISIBLE);
-    TextView nome = texto("Sabiá", 30, VERDE);
+    TextView nome = texto(teste ? "Sabiá teste" : "Sabiá", 30, VERDE);
     nome.setTypeface(Typeface.DEFAULT, Typeface.BOLD);
     painel.addView(nome, linha(0));
   }
@@ -274,12 +348,14 @@ public class Principal extends Activity {
         conectar();
       }
     }), linha(24));
-    if (!ajustes.getString("tailscale", "").isEmpty()) {
-      final boolean instalado = temTailscale();
-      painel.addView(botao(instalado ? "Abrir o Tailscale" : "Instalar o Tailscale", false, new View.OnClickListener() {
+    final String detalhes = TunelDoApp.detalhes();
+    if (!detalhes.isEmpty()) {
+      painel.addView(botao("Copiar detalhes", false, new View.OnClickListener() {
         @Override
         public void onClick(View v) {
-          abrirTailscale(instalado);
+          ClipboardManager copia = (ClipboardManager) getSystemService(CLIPBOARD_SERVICE);
+          copia.setPrimaryClip(ClipData.newPlainText("Sabiá", detalhes));
+          aviso("Copiado. Cole na conversa para ver o que houve.");
         }
       }), linha(8));
     }
@@ -328,10 +404,27 @@ public class Principal extends Activity {
     }), linha(24));
   }
 
-  private void abrirTailscale(boolean instalado) {
-    Intent i = instalado ? getPackageManager().getLaunchIntentForPackage(TAILSCALE) : null;
-    if (i == null) i = new Intent(Intent.ACTION_VIEW, Uri.parse("https://play.google.com/store/apps/details?id=" + TAILSCALE));
-    abrirFora(i);
+  /** Falta você: entrar na conta (com o endereço) ou aprovar o aparelho no painel (sem). */
+  private void mostrarEntrada(final String endereco) {
+    limparPainel(Tela.ENTRAR);
+    painel.addView(texto(endereco != null
+        ? "Falta entrar na sua conta do Tailscale. É só desta vez."
+        : "Falta aprovar este aparelho no painel do Tailscale.", 16, TEXTO), linha(8));
+    painel.addView(botao(endereco != null ? "Entrar" : "Abrir o painel", true, new View.OnClickListener() {
+      @Override
+      public void onClick(View v) {
+        String onde = endereco != null ? endereco : "https://login.tailscale.com/admin/machines";
+        saidaEsperada = true;  // vai ao navegador e volta: não desligar agora
+        abrirFora(new Intent(Intent.ACTION_VIEW, Uri.parse(onde)));
+      }
+    }), linha(24));
+    painel.addView(texto("Use a mesma conta de sempre, confirme e volte para o app.", 13, SUAVE), linha(8));
+    painel.addView(botao("Mudar o endereço", false, new View.OnClickListener() {
+      @Override
+      public void onClick(View v) {
+        mostrarAjuste();
+      }
+    }), linha(24));
   }
 
   private TextView texto(String conteudo, int tamanho, int cor) {
@@ -415,10 +508,15 @@ public class Principal extends Activity {
 
       @Override
       public void onReceivedError(WebView v, WebResourceRequest pedido, WebResourceError erro) {
-        if (!pedido.isForMainFrame() || tela != Tela.PAGINA) return;
-        aberto = null;
-        tentativa++;
-        mostrarErro("A página não abriu: " + erro.getDescription());
+        if (pedido.isForMainFrame()) paginaFalhou("A página não abriu: " + erro.getDescription());
+      }
+
+      @Override
+      public void onReceivedHttpError(WebView v, WebResourceRequest pedido, WebResourceResponse resposta) {
+        // A ponte (ou a porta remota) responde 502 quando não alcança o controlador.
+        if (pedido.isForMainFrame() && resposta.getStatusCode() >= 500) {
+          paginaFalhou("A página não abriu: o Sabiá não respondeu.");
+        }
       }
     });
 
@@ -429,6 +527,7 @@ public class Principal extends Activity {
         retornoArquivo = retorno;
         Intent i = new Intent(Intent.ACTION_GET_CONTENT).addCategory(Intent.CATEGORY_OPENABLE).setType("*/*");
         try {
+          saidaEsperada = true;
           startActivityForResult(Intent.createChooser(i, "Escolher arquivo"), PEDIDO_ARQUIVO);
         } catch (ActivityNotFoundException e) {
           retornoArquivo = null;
@@ -445,6 +544,13 @@ public class Principal extends Activity {
         else aviso("Atualize o firmware do Sabiá para salvar este arquivo pelo app.");
       }
     });
+  }
+
+  private void paginaFalhou(String motivo) {
+    if (tela != Tela.PAGINA) return;
+    aberto = null;  // na próxima vez, carrega de novo
+    tentativa++;
+    mostrarErro(motivo);
   }
 
   private void baixarEArquivar(final String url, final String nome, final String tipo) {
@@ -479,6 +585,7 @@ public class Principal extends Activity {
     Intent i = new Intent(Intent.ACTION_CREATE_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE).setType(mime);
     i.putExtra(Intent.EXTRA_TITLE, nome);
     try {
+      saidaEsperada = true;
       startActivityForResult(i, PEDIDO_SALVAR);
     } catch (ActivityNotFoundException e) {
       aviso("Este celular não tem onde salvar arquivos.");
@@ -540,8 +647,40 @@ public class Principal extends Activity {
   // ---------------------------------------------------------------------
 
   @Override
+  protected void onStart() {
+    super.onStart();
+    avisarDesligador(null);  // voltou: cancela o desligamento marcado
+    TunelDoApp.mudouARede();  // enquanto estava fora, pode ter trocado de rede
+    if (Desligador.religar) {
+      Desligador.religar = false;
+      if (tela != Tela.AJUSTE) conectar();
+    }
+  }
+
+  @Override
+  protected void onDestroy() {
+    tentativa++;  // larga as esperas em andamento
+    super.onDestroy();
+  }
+
+  @Override
+  protected void onStop() {
+    avisarDesligador(saidaEsperada ? Desligador.VOLTA_JA : Desligador.SAIU);
+    super.onStop();
+  }
+
+  private void avisarDesligador(String acao) {
+    try {
+      startService(new Intent(this, Desligador.class).setAction(acao));
+    } catch (IllegalStateException e) {  // o Android não deixou esperar: desliga já
+      if (Desligador.SAIU.equals(acao)) Desligador.desligar();
+    }
+  }
+
+  @Override
   protected void onResume() {
     super.onResume();
+    saidaEsperada = false;
     pagina.onResume();
     if (tela == Tela.PAGINA) conferirPagina();
     else if (tela == Tela.ERRO) conferirCaladinho();
@@ -559,10 +698,11 @@ public class Principal extends Activity {
     if (tela == Tela.AJUSTE && aberto != null) {  // veio da página: volta para ela
       tentativa++;
       abrirPagina(aberto);
+      conferirPagina();  // o Tailscale pode ter caído enquanto estava aqui
       return;
     }
     if (tela != Tela.PAGINA) {
-      super.onBackPressed();
+      sair();
       return;
     }
     // "Voltar" fecha primeiro uma janelinha da página.
@@ -577,7 +717,8 @@ public class Principal extends Activity {
         });
   }
 
-  private void sair() {
+  private void sair() {  // "voltar" até fora do app: desliga sem esperar
+    Desligador.desligar();
     super.onBackPressed();
   }
 }
